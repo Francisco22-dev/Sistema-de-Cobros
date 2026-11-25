@@ -226,7 +226,23 @@ namespace Sistema_de_Cobros_2._0
             {
                 string filtro = txtBuscar?.Text.Trim() ?? "";
                 string estado = (cmbFiltroEstado?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Todos";
-                dgInscripciones.ItemsSource = _inscripcionService.ObtenerTodasLasInscripciones(filtro, estado);
+                var lista = _inscripcionService.ObtenerTodasLasInscripciones(filtro, estado);
+
+                // Regla 7: Numeración solo cuando hay un filtro/búsqueda activo
+                if (!string.IsNullOrWhiteSpace(filtro))
+                {
+                    int n = 1;
+                    foreach (var item in lista)
+                    {
+                        item.NumeroFila = n++;
+                    }
+                }
+                else
+                {
+                    foreach (var item in lista) item.NumeroFila = 0;
+                }
+
+                dgInscripciones.ItemsSource = lista;
             }
             catch (Exception ex) { AlertaWindow.MostrarError(ex.Message); }
         }
@@ -479,6 +495,15 @@ namespace Sistema_de_Cobros_2._0
 
         
 
+        private void BtnCopiarCedulaAlumno_Click(object sender, RoutedEventArgs e)
+        {
+            if (_seleccionada != null)
+            {
+                Clipboard.SetDataObject(_seleccionada.Cedula, true);
+                AlertaWindow.MostrarExito($"Cédula {_seleccionada.Cedula} copiada al portapapeles.");
+            }
+        }
+
         // ========================================================
         // GESTIÓN DE ESTADOS (DESERTORES / SUSPENSIONES)
         // ========================================================
@@ -501,7 +526,24 @@ namespace Sistema_de_Cobros_2._0
                 AlertaWindow.MostrarError(ex.Message);
             }
         }
-
+        private void MenuCopiarCedula_Click(object sender, RoutedEventArgs e)
+        {
+            if (dgInscripciones.SelectedItem is InscripcionInfo p)
+                CopiarAlPortapapeles(p.Cedula, "Cédula");
+        }
+        private void CopiarAlPortapapeles(string texto, string tipoDato)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(texto)) return;
+                Clipboard.SetDataObject(texto, true);
+                AlertaWindow.MostrarExito($"¡{tipoDato} copiado al portapapeles!\n({texto})\nYa puede pegarlo con Ctrl+V.");
+            }
+            catch (Exception ex)
+            {
+                AlertaWindow.MostrarError($"No se pudo copiar al portapapeles: {ex.Message}");
+            }
+        }
         private void BtnSuspender_Click(object sender, RoutedEventArgs e) => AplicarCambioEstado("Suspendida", "Suspensión");
         private void BtnCancelar_Click(object sender, RoutedEventArgs e) => AplicarCambioEstado("Cancelada", "Cancelación por Deserción");
         private void BtnReactivar_Click(object sender, RoutedEventArgs e) => AplicarCambioEstado("Activa", "Reactivación");

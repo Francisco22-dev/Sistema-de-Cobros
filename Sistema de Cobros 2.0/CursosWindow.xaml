@@ -47,8 +47,13 @@
                         <StackPanel Grid.Column="0" Margin="0,0,5,0">
                             <TextBlock Text="Código" FontSize="11" Foreground="#666"/>
                             <TextBox x:Name="txtCodigoCurso" Padding="5" BorderBrush="#ccc" BorderThickness="1" Margin="0,0,0,5"/>
-                            <TextBlock Text="Duración (Meses)" FontSize="11" Foreground="#666"/>
-                            <TextBox x:Name="txtMeses" Padding="5" BorderBrush="#ccc" BorderThickness="1" Margin="0,0,0,5"/>
+                            <TextBlock Text="Duración" FontSize="11" Foreground="#666"/>
+                            <TextBox x:Name="txtMeses" Padding="5" BorderBrush="#ccc" BorderThickness="1"/>
+                            <TextBlock Text="Unidad" FontSize="11" Foreground="#666"/>
+                            <ComboBox x:Name="cmbUnidadDuracion" Padding="4" FontSize="11">
+                                <ComboBoxItem Content="Meses" IsSelected="True"/>
+                                <ComboBoxItem Content="Semanas"/>
+                            </ComboBox>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="5,0,0,0">
                             <TextBlock Text="Nombre Curso" FontSize="11" Foreground="#666"/>

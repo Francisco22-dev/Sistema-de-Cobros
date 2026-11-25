@@ -38,7 +38,7 @@ namespace CapaDatos
     CONCAT(c.Nombre, ' (', g.Codigo, ')') AS CursoConGrupo,
     COALESCE(g.PrecioMensualidad, c.PrecioMensualidad) AS PrecioClase,
             
-            (SELECT COUNT(*) FROM CalendarioClases cc WHERE cc.GrupoId = i.GrupoId AND cc.FechaClase <= @hoy AND cc.Estado NOT IN ('Nula', 'Festivo')) AS ClasesImpartidas,
+            (SELECT COUNT(*) FROM CalendarioClases cc WHERE cc.GrupoId = i.GrupoId AND cc.FechaClase < @hoy AND cc.Estado NOT IN ('Nula', 'Festivo')) AS ClasesImpartidas,
             
             COALESCE((
                 SELECT SUM(p.TotalEnVes / COALESCE((SELECT tc.Tasa FROM TasasCambio tc WHERE tc.Fecha = DATE(p.FechaPago) AND tc.MonedaOrigen = 'BCV' LIMIT 1), 1)) 

@@ -2,6 +2,7 @@
 {
     public class InscripcionInfo
     {
+        public int NumeroFila { get; set; } // <-- Conteo correlativo 1, 2, 3...
         public int InscripcionId { get; set; }
         public int GrupoId { get; set; }
         public string CursoCodigo { get; set; } = string.Empty;
@@ -14,10 +15,7 @@
         public string Estado { get; set; } = "Activa";
         public string? Observaciones { get; set; }
 
-        // Muestra ÚNICAMENTE el curso y horario (sin cédula ni nombre repetido)
         public string CursoHorarioSolo => $"{CursoNombre} ({GrupoNombre})";
-
-        // Formato para el desplegable de facturación
         public string Display => $"{Cedula} - {NombreCompleto} • [{CursoNombre.ToUpper()}] ({GrupoNombre})";
     }
 }

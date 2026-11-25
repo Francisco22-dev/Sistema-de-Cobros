@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Sistema_de_Cobros_2._0.EstudiantesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Gestión de Estudiantes e Inscripciones" Height="680" Width="1060"
+        Title="Gestión de Estudiantes e Inscripciones" Height="700" Width="1060"
         WindowStartupLocation="CenterOwner" Background="#F0F2F5">
 
     <Window.Resources>
@@ -79,8 +79,22 @@
                                   HeadersVisibility="Column" Background="Transparent" BorderThickness="1" 
                                   BorderBrush="#E5E7EB" RowBackground="White" AlternatingRowBackground="#F9FAFB"
                                   SelectionChanged="DgInscripciones_SelectionChanged">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="📋 Copiar Cédula del Alumno" Click="MenuCopiarCedula_Click"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Cédula" Binding="{Binding Cedula}" Width="90"/>
+                                <DataGridTextColumn Header="N°" Binding="{Binding NumeroFila}" Width="45">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                <Setter Property="Foreground" Value="#6B7280"/>
+                                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="Cédula" Binding="{Binding Cedula}" Width="90"/>
                                 <DataGridTextColumn Header="Estudiante" Binding="{Binding NombreCompleto}" Width="180"/>
                                 <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="110"/>
                                 <DataGridTextColumn Header="Grupo / Cohorte" Binding="{Binding GrupoCodigo}" Width="110">
@@ -149,6 +163,9 @@
                                         <Button Content="Reactivar Alumno" Style="{StaticResource BotonRedondeado}"
                                                 Background="#4CAF50" Foreground="White" FontWeight="Bold" Padding="10,8"
                                                 Click="BtnReactivar_Click"/>
+                                        <Button Content="📋 Copiar Cédula" Style="{StaticResource BotonRedondeado}"
+        Background="#E0E7FF" Foreground="#3730A3" FontWeight="Bold" Padding="10,8"
+        Margin="5,0,6,0" Click="BtnCopiarCedulaAlumno_Click" ToolTip="Copia la cédula al portapapeles"/>
                                     </StackPanel>
                                 </Grid>
                             </Grid>

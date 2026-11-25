@@ -8,7 +8,7 @@ namespace CapaNegocio
     public class CalendarioService
     {
         private readonly CalendarioRepository _repository = new CalendarioRepository();
-        private readonly AuditorService _auditoria = new AuditorService(); // NUEVO
+        private readonly AuditorService _auditoria = new AuditorService();
 
         public List<ClaseProgramada> ObtenerPorGrupo(int grupoId) => _repository.ObtenerPorGrupo(grupoId);
 
@@ -17,36 +17,84 @@ namespace CapaNegocio
             try
             {
                 _repository.ActualizarEstado(claseId, nuevoEstado);
-                // NUEVO: ¡Auditoría estricta para cambios que afectan la morosidad!
-                _auditoria.Registrar("UPDATE", "CalendarioClases", claseId.ToString(), null, $"Estado de la clase cambiado a: {nuevoEstado}", true);
+                _auditoria.Registrar("UPDATE", "CalendarioClases", claseId.ToString(), null, $"Estado de clase: {nuevoEstado}", true);
             }
             catch (Exception ex)
             {
-                _auditoria.Registrar("UPDATE", "CalendarioClases", claseId.ToString(), null, $"Error: {ex.Message}", false);
+                _auditoria.Registrar("UPDATE", "CalendarioClases", claseId.ToString(), null, ex.Message, false);
                 throw;
             }
         }
 
         public void GenerarClasesAutomaticas(int grupoId)
         {
-            var (semanas, fechaInicio) = _repository.ObtenerDatosParaGeneracion(grupoId);
-            if (semanas == 0) throw new InvalidOperationException("No se encontraron los datos del curso.");
+            // Regla 10: Solo Administrador o Programador puede generar o regenerar
+            if (!SesionService.Instancia.EsAdministrador())
+            {
+                throw new InvalidOperationException("Acceso Denegado: Solo los administradores pueden generar o regenerar el cronograma de clases.");
+            }
+
+            var (semanas, fechaInicio, nombreHorario) = _repository.ObtenerDatosParaGeneracion(grupoId);
+            if (semanas <= 0) throw new InvalidOperationException("La duración en semanas del curso no es válida.");
+
+            // Regla 1: Limpieza previa total de las clases viejas de este grupo específico
+            _repository.LimpiarClasesDeGrupo(grupoId);
+
+            bool esHorarioDoble = nombreHorario.IndexOf("Miércoles", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  nombreHorario.IndexOf("Miercoles", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  nombreHorario.IndexOf("Jueves", StringComparison.OrdinalIgnoreCase) >= 0;
 
             DateTime fechaActual = fechaInicio;
 
-            for (int i = 0; i < semanas; i++)
+            if (esHorarioDoble)
             {
-                if (fechaActual.DayOfWeek == DayOfWeek.Sunday)
-                    fechaActual = fechaActual.AddDays(1);
+                // Genera 2 clases por semana (ej. Martes y Miércoles)
+                int totalClases = semanas * 2;
+                int generadas = 0;
 
-                _repository.Agregar(new ClaseProgramada { GrupoId = grupoId, FechaClase = fechaActual });
-                fechaActual = fechaActual.AddDays(7);
+                while (generadas < totalClases)
+                {
+                    // Si cae en día de clase habitual (Martes o Miércoles, o Lunes o Jueves)
+                    _repository.Agregar(new ClaseProgramada
+                    {
+                        GrupoId = grupoId,
+                        FechaClase = fechaActual,
+                        Estado = "Programada"
+                    });
+                    generadas++;
+
+                    // Alternar días
+                    if (fechaActual.DayOfWeek == DayOfWeek.Tuesday || fechaActual.DayOfWeek == DayOfWeek.Monday)
+                    {
+                        fechaActual = fechaActual.AddDays(1); // Pasa al día siguiente (Miércoles o Martes)
+                    }
+                    else
+                    {
+                        fechaActual = fechaActual.AddDays(6); // Pasa a la siguiente semana
+                    }
+                }
+            }
+            else
+            {
+                // Horario regular: 1 clase cada 7 días
+                for (int i = 0; i < semanas; i++)
+                {
+                    if (fechaActual.DayOfWeek == DayOfWeek.Sunday)
+                        fechaActual = fechaActual.AddDays(1);
+
+                    _repository.Agregar(new ClaseProgramada
+                    {
+                        GrupoId = grupoId,
+                        FechaClase = fechaActual,
+                        Estado = "Programada"
+                    });
+                    fechaActual = fechaActual.AddDays(7);
+                }
             }
 
-            // NUEVO: Dejamos rastro de que se generó un calendario
-            _auditoria.Registrar("INSERT", "CalendarioClases", null, null, $"Generadas {semanas} clases para el Grupo ID: {grupoId}", true);
+            _auditoria.Registrar("REGENERAR_CALENDARIO", "CalendarioClases", null, null,
+                $"Cronograma regenerado para Grupo ID {grupoId}. Semanas: {semanas}, Inicio: {fechaInicio:d}, Horario: {nombreHorario}", true);
         }
-        // Agrega este método en CapaNegocio/CalendarioService.cs:
 
         public (int Impartidas, int Total, int Nulas, DateTime? ProximaFecha) ObtenerResumenAutomatico(int grupoId)
         {
@@ -57,7 +105,7 @@ namespace CapaNegocio
         {
             _repository.ActualizarEstado(claseId, "Nula");
             _repository.AgregarClaseAlFinal(grupoId, motivo);
-            _auditoria.Registrar("REPROGRAMAR_CLASE", "CalendarioClases", claseId.ToString(), null, $"Clase marcada NULA y añadida al final del grupo {grupoId}", true);
+            _auditoria.Registrar("REPROGRAMAR_CLASE", "CalendarioClases", claseId.ToString(), null, $"Clase marcada [Suspendida] y extendida al final del curso", true);
         }
     }
 }

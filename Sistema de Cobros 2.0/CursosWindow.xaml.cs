@@ -210,20 +210,23 @@ namespace Sistema_de_Cobros_2._0
         {
             var cultura = new CultureInfo("es-VE");
             if (string.IsNullOrWhiteSpace(txtCodigoCurso.Text) || string.IsNullOrWhiteSpace(txtNombreCurso.Text)) return;
-            if (!int.TryParse(txtMeses.Text, out int meses) || meses <= 0) return;
+            if (!int.TryParse(txtMeses.Text, out int duracion) || duracion <= 0) return;
             if (!decimal.TryParse(txtPrecioInsc.Text, NumberStyles.Any, cultura, out decimal pInsc) ||
                 !decimal.TryParse(txtPrecioClase.Text, NumberStyles.Any, cultura, out decimal pClase)) return;
+
+            string unidad = (cmbUnidadDuracion.SelectedItem as ComboBoxItem)?.Content.ToString() ?? "Meses";
+            int semanasCalculadas = unidad == "Meses" ? duracion * 4 : duracion;
 
             try
             {
                 if (_cursoSeleccionado == null)
                 {
-                    _cursoService.GuardarCurso(txtCodigoCurso.Text.Trim(), txtNombreCurso.Text.Trim(), meses, pInsc, pClase);
+                    _cursoService.GuardarCurso(txtCodigoCurso.Text.Trim(), txtNombreCurso.Text.Trim(), semanasCalculadas / 4, pInsc, pClase);
                 }
                 else
                 {
                     _cursoSeleccionado.Nombre = txtNombreCurso.Text.Trim();
-                    _cursoSeleccionado.DuracionSemanas = meses * 4;
+                    _cursoSeleccionado.DuracionSemanas = semanasCalculadas;
                     _cursoSeleccionado.PrecioInscripcion = pInsc;
                     _cursoSeleccionado.PrecioMensualidad = pClase;
                     _cursoService.ActualizarCurso(_cursoSeleccionado);

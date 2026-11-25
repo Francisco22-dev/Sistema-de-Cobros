@@ -247,8 +247,15 @@ namespace Sistema_de_Cobros_2._0
                 AlertaWindow.MostrarAdvertencia("Debe Abrir la Caja primero para poder gestionar el flujo de dinero.");
                 return;
             }
-            new FlujoCajaWindow { Owner = this }.ShowDialog();
-            ValidarEstadoCaja();
+            if (_flujoCajaWin != null && _flujoCajaWin.IsLoaded)
+            {
+                if (_flujoCajaWin.WindowState == WindowState.Minimized) _flujoCajaWin.WindowState = WindowState.Normal;
+                _flujoCajaWin.Activate();
+                return;
+            }
+            _flujoCajaWin = new FlujoCajaWindow();
+            _flujoCajaWin.Closed += (s, args) => ValidarEstadoCaja();
+            _flujoCajaWin.Show();
         }
 
         // --- MOTOR DE CONVERSIÓN Y PAGOS MIXTOS ---
@@ -441,10 +448,16 @@ namespace Sistema_de_Cobros_2._0
 
         private void BtnNuevoEstudiante_Click(object sender, RoutedEventArgs e)
         {
-            new EstudiantesWindow { Owner = this }.ShowDialog();
-            CargarEstudiantes();
+            if (_estudiantesWin != null && _estudiantesWin.IsLoaded)
+            {
+                if (_estudiantesWin.WindowState == WindowState.Minimized) _estudiantesWin.WindowState = WindowState.Normal;
+                _estudiantesWin.Activate();
+                return;
+            }
+            _estudiantesWin = new EstudiantesWindow();
+            _estudiantesWin.Closed += (s, args) => CargarEstudiantes();
+            _estudiantesWin.Show(); // No modal: permite seguir usando el resto del sistema
         }
-        // Agrega este método en MainWindow.xaml.cs:
 
         private void CmbEstudiante_TextChanged(object sender, TextChangedEventArgs e)
         {
@@ -644,16 +657,64 @@ namespace Sistema_de_Cobros_2._0
         {
             if (_pagoSeleccionadoHistorial != null) EjecutarReimpresionDigital(_pagoSeleccionadoHistorial);
         }
-        
+
 
         // --- NAVEGACIÓN Y SESIÓN (OTROS MÓDULOS) ---
 
-        private void BtnMorosos_Click(object sender, RoutedEventArgs e) => new MorosidadWindow { Owner = this }.ShowDialog();
-        private void BtnCalendario_Click(object sender, RoutedEventArgs e) => new CalendarioWindow { Owner = this }.ShowDialog();
-        private void BtnCursos_Click(object sender, RoutedEventArgs e) => new CursosWindow { Owner = this }.ShowDialog();
-        private void BtnGestionUsuarios_Click(object sender, RoutedEventArgs e) => new GestionUsuariosWindow().ShowDialog();
-        private void BtnAuditoria_Click(object sender, RoutedEventArgs e) => new AuditoriaWindow().ShowDialog();
-        private void BtnMantenimiento_Click(object sender, RoutedEventArgs e) => new MantenimientoWindow { Owner = this }.ShowDialog();
+        private void BtnMorosos_Click(object sender, RoutedEventArgs e)
+        {
+            if (_morosidadWin != null && _morosidadWin.IsLoaded)
+            {
+                if (_morosidadWin.WindowState == WindowState.Minimized) _morosidadWin.WindowState = WindowState.Normal;
+                _morosidadWin.Activate();
+                return;
+            }
+            _morosidadWin = new MorosidadWindow();
+            _morosidadWin.Show();
+        }
+        private void BtnCalendario_Click(object sender, RoutedEventArgs e)
+        {
+            if (_calendarioWin != null && _calendarioWin.IsLoaded)
+            {
+                if (_calendarioWin.WindowState == WindowState.Minimized) _calendarioWin.WindowState = WindowState.Normal;
+                _calendarioWin.Activate();
+                return;
+            }
+            _calendarioWin = new CalendarioWindow();
+            _calendarioWin.Show();
+        }
+
+        private void BtnCursos_Click(object sender, RoutedEventArgs e)
+        {
+            if (_cursosWin != null && _cursosWin.IsLoaded)
+            {
+                if (_cursosWin.WindowState == WindowState.Minimized) _cursosWin.WindowState = WindowState.Normal;
+                _cursosWin.Activate();
+                return;
+            }
+            _cursosWin = new CursosWindow();
+            _cursosWin.Show();
+        }
+        private void BtnGestionUsuarios_Click(object sender, RoutedEventArgs e)
+        {
+            if (_usuariosWin != null && _usuariosWin.IsLoaded) { _usuariosWin.Activate(); return; }
+            _usuariosWin = new GestionUsuariosWindow();
+            _usuariosWin.Show();
+        }
+
+        private void BtnAuditoria_Click(object sender, RoutedEventArgs e)
+        {
+            if (_auditoriaWin != null && _auditoriaWin.IsLoaded) { _auditoriaWin.Activate(); return; }
+            _auditoriaWin = new AuditoriaWindow();
+            _auditoriaWin.Show();
+        }
+
+        private void BtnMantenimiento_Click(object sender, RoutedEventArgs e)
+        {
+            if (_mantenimientoWin != null && _mantenimientoWin.IsLoaded) { _mantenimientoWin.Activate(); return; }
+            _mantenimientoWin = new MantenimientoWindow();
+            _mantenimientoWin.Show();
+        }
         private void BtnLicencia_Click(object sender, RoutedEventArgs e) => new LicenciaWindow { Owner = this }.ShowDialog();
 
         private void BtnCerrarSesion_Click(object sender, RoutedEventArgs e)
@@ -688,5 +749,13 @@ namespace Sistema_de_Cobros_2._0
                 return;
             }
         }
+        private EstudiantesWindow? _estudiantesWin;
+        private MorosidadWindow? _morosidadWin;
+        private CalendarioWindow? _calendarioWin;
+        private CursosWindow? _cursosWin;
+        private FlujoCajaWindow? _flujoCajaWin;
+        private AuditoriaWindow? _auditoriaWin;
+        private GestionUsuariosWindow? _usuariosWin;
+        private MantenimientoWindow? _mantenimientoWin;
     }
 }
