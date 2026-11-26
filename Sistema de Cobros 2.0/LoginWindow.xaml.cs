@@ -45,7 +45,7 @@ namespace Sistema_de_Cobros_2._0
                         txtError.Text = "La licencia del software ha expirado. Por favor, contacte al proveedor del sistema para su renovación.";
                         return; // Bloquea la entrada
                     }
-                    else if (diasRestantes <= 15 && usuario!.Rol == "Admin")
+                    else if (diasRestantes <= 15 && (usuario!.Rol == "Admin" || usuario.Rol == "SuperAdmin"))
                     {
                         AlertaWindow.MostrarAdvertencia($"AVISO: La licencia de su sistema vencerá en {diasRestantes} días. Por favor, programe su renovación.");
                     }

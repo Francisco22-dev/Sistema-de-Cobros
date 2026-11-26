@@ -169,5 +169,32 @@ namespace CapaDatos
                 fechaActual = fechaActual.AddDays(7);
             }
         }
+        public void RevertirClaseNula(int claseId, int grupoId)
+        {
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var trans = conn.BeginTransaction();
+
+            try
+            {
+                // 1. Revertir el estado de la clase a 'Programada'
+                using var cmdRevertir = new MySqlCommand(
+                    "UPDATE CalendarioClases SET Estado = 'Programada' WHERE Id = @claseId", conn, trans);
+                cmdRevertir.Parameters.AddWithValue("@claseId", claseId);
+                cmdRevertir.ExecuteNonQuery();
+
+                // 2. Eliminar la última clase programada que se había añadido como reposición al final
+                using var cmdQuitarUltima = new MySqlCommand(
+                    "DELETE FROM CalendarioClases WHERE GrupoId = @grupoId AND Estado = 'Programada' ORDER BY FechaClase DESC LIMIT 1", conn, trans);
+                cmdQuitarUltima.Parameters.AddWithValue("@grupoId", grupoId);
+                cmdQuitarUltima.ExecuteNonQuery();
+
+                trans.Commit();
+            }
+            catch
+            {
+                trans.Rollback();
+                throw;
+            }
+        }
     }
 }

@@ -5,8 +5,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Sistema_de_Cobros_2._0
@@ -52,17 +54,25 @@ namespace Sistema_de_Cobros_2._0
             // CONTROL ESTRICTO DE ROLES
             string rolActual = SesionService.Instancia.UsuarioActual?.Rol ?? "Cajero";
 
-            if (rolActual == "Admin" || rolActual == "Programador")
+            if (rolActual == "Admin" || rolActual == "Programador" || rolActual == "SuperAdmin")
             {
                 if (FindName("btnConfigurarTasa") is Button btnTasa) btnTasa.Visibility = Visibility.Visible;
                 if (FindName("btnGestionUsuarios") is Button btnUsr) btnUsr.Visibility = Visibility.Visible;
                 if (FindName("btnAuditoria") is Button btnAud) btnAud.Visibility = Visibility.Visible;
                 if (FindName("btnMantenimiento") is Button btnMto) btnMto.Visibility = Visibility.Visible;
+                if (FindName("btnEditarPagoBarra") is Button btnEdit) btnEdit.Visibility = Visibility.Visible;
             }
 
+            // Solo Programador ve Licencia (SuperAdmin NO entra aquí)
             if (rolActual == "Programador")
             {
                 if (FindName("btnLicencia") is Button btnLic) btnLic.Visibility = Visibility.Visible;
+            }
+
+            // Solo SuperAdmin ve/usa Editar Pago
+            if (FindName("btnEditarPago") is Button btnEditPago)
+            {
+                btnEditPago.Visibility = rolActual == "SuperAdmin" ? Visibility.Visible : Visibility.Collapsed;
             }
 
             // CARGA ASÍNCRONA: No bloquea la interfaz de Windows
@@ -304,7 +314,7 @@ namespace Sistema_de_Cobros_2._0
 
             var formatoEstricto = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
 
-            if (!decimal.TryParse(txtMontoDetalle.Text.Trim(), NumberStyles.Number, formatoEstricto, out decimal monto) || monto <= 0)
+            if (!decimal.TryParse(txtMontoDetalle.Text.Trim(), NumberStyles.AllowDecimalPoint, formatoEstricto, out decimal monto) || monto <= 0)
             {
                 AlertaWindow.MostrarAdvertencia("Ingrese un monto numérico válido mayor a cero (Ej. 1.250,50).");
                 return;
@@ -516,23 +526,7 @@ namespace Sistema_de_Cobros_2._0
                 }
             }
         }
-        // 1. Interceptor de teclado para que en montos solo se puedan escribir números y coma/punto
-        private void ValidarNumeroDecimal_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
-        {
-            var tb = sender as TextBox;
-            string textoActual = tb?.Text ?? "";
-            // Solo dígitos y un solo punto o coma decimal
-            if (e.Text == "." || e.Text == ",")
-            {
-                e.Handled = textoActual.Contains(".") || textoActual.Contains(",");
-            }
-            else
-            {
-                e.Handled = !System.Text.RegularExpressions.Regex.IsMatch(e.Text, "^[0-9]+$");
-            }
-        }
-
-        // 2. Selección en la tabla de pagos
+       
         private Pago? _pagoSeleccionadoHistorial;
 
         // 1. Al cambiar la selección en la tabla, activar los botones de copiado y reimpresión
@@ -545,6 +539,7 @@ namespace Sistema_de_Cobros_2._0
                 btnReimprimirDigitalBarra.IsEnabled = true;
                 btnCopiarReciboBarra.IsEnabled = true;
                 btnCopiarCedulaBarra.IsEnabled = true;
+                btnEditarPagoBarra.IsEnabled = true;
                 txtReciboSeleccionadoInfo.Text = $"{p.NumeroRecibo} • C.I: {p.EstudianteCedula} • {p.Total:N2} {p.MonedaUI}";
             }
             else
@@ -554,10 +549,22 @@ namespace Sistema_de_Cobros_2._0
                 btnReimprimirDigitalBarra.IsEnabled = false;
                 btnCopiarReciboBarra.IsEnabled = false;
                 btnCopiarCedulaBarra.IsEnabled = false;
+                btnEditarPagoBarra.IsEnabled = false;
                 txtReciboSeleccionadoInfo.Text = "Seleccione un recibo de la tabla.";
             }
         }
+        private void BtnEditarPagoBarra_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SesionService.Instancia.EsSuperAdmin() || _pagoSeleccionadoHistorial == null) return;
 
+            var ventana = new EditarPagoWindow(_pagoSeleccionadoHistorial.Id) { Owner = this };
+            ventana.ShowDialog();
+            if (ventana.GuardadoExitosamente)
+            {
+                ActualizarHistorial();
+                ValidarEstadoCaja();
+            }
+        }
         // 2. Método auxiliar de copiado seguro
         private void CopiarAlPortapapeles(string texto, string tipoDato)
         {
@@ -658,6 +665,117 @@ namespace Sistema_de_Cobros_2._0
             if (_pagoSeleccionadoHistorial != null) EjecutarReimpresionDigital(_pagoSeleccionadoHistorial);
         }
 
+        private static bool EsDecimalSoloComaValido(string texto)
+        {
+            if (string.IsNullOrEmpty(texto)) return true;
+
+            int cantidadComas = 0;
+            foreach (char c in texto)
+            {
+                if (c == ',')
+                {
+                    cantidadComas++;
+                    if (cantidadComas > 1) return false;
+                }
+                else if (!char.IsDigit(c))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static string ConstruirTextoResultante(TextBox tb, string textoNuevo)
+        {
+            string actual = tb.Text ?? string.Empty;
+            if (tb.SelectionLength > 0)
+                actual = actual.Remove(tb.SelectionStart, tb.SelectionLength);
+
+            return actual.Insert(tb.SelectionStart, textoNuevo);
+        }
+
+        private void ValidarNumeroDecimal_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
+        {
+            var tb = sender as TextBox;
+            string textoActual = tb?.Text ?? "";
+
+            if (e.Text == ",")
+            {
+                e.Handled = textoActual.Contains(",");
+            }
+            else
+            {
+                // Solo dígitos 0-9 (bloquea punto, letras, espacios y símbolos)
+                e.Handled = !System.Text.RegularExpressions.Regex.IsMatch(e.Text, "^[0-9]+$");
+            }
+        }
+
+        private void ValidarNumeroDecimal_Pasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (!e.DataObject.GetDataPresent(typeof(string)))
+            {
+                e.CancelCommand();
+                return;
+            }
+
+            var tb = sender as TextBox;
+            string textoPegado = (string)e.DataObject.GetData(typeof(string));
+            string textoActual = tb?.Text ?? "";
+
+            int selStart = tb?.SelectionStart ?? 0;
+            int selLength = tb?.SelectionLength ?? 0;
+            string textoResultante = textoActual.Remove(selStart, selLength).Insert(selStart, textoPegado);
+
+            // Solo dígitos con máximo una coma decimal
+            if (!System.Text.RegularExpressions.Regex.IsMatch(textoResultante, @"^[0-9]*,?[0-9]*$"))
+            {
+                e.CancelCommand();
+            }
+        }
+
+        private void ValidarNumeroDecimal_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            // PreviewTextInput no se dispara con la barra espaciadora
+            if (e.Key == System.Windows.Input.Key.Space)
+                e.Handled = true;
+        }
+
+        private void PegarSoloDecimal_Pasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (sender is not TextBox tb || !e.DataObject.GetDataPresent(typeof(string)))
+            {
+                e.CancelCommand();
+                return;
+            }
+
+            string pegado = ((string)e.DataObject.GetData(typeof(string))).Trim();
+            string textoResultante = ConstruirTextoResultante(tb, pegado);
+
+            if (!EsDecimalSoloComaValido(textoResultante))
+                e.CancelCommand();
+        }
+
+        private void ValidarAlfanumerico_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            e.Handled = !Regex.IsMatch(e.Text, "^[a-zA-Z0-9-]+$");
+        }
+
+        private void PegarAlfanumerico_Pasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (e.DataObject.GetDataPresent(DataFormats.Text))
+            {
+                string texto = (string)e.DataObject.GetData(DataFormats.Text);
+                string limpio = Regex.Replace(texto, "[^a-zA-Z0-9-]", "");
+                e.CancelCommand();
+                if (sender is TextBox tb && !string.IsNullOrEmpty(limpio))
+                {
+                    int pos = tb.SelectionStart;
+                    tb.Text = tb.Text.Remove(pos, tb.SelectionLength).Insert(pos, limpio);
+                    tb.CaretIndex = Math.Min(pos + limpio.Length, tb.Text.Length);
+                }
+            }
+            else e.CancelCommand();
+        }
 
         // --- NAVEGACIÓN Y SESIÓN (OTROS MÓDULOS) ---
 

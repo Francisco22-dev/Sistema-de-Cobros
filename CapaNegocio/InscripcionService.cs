@@ -31,7 +31,6 @@ namespace CapaNegocio
         {
             try
             {
-                // Regla 3: Anexar nota histórica automática en Observaciones
                 string notaTraslado = $"Trasladado de {grupoAnteriorCodigo} a {grupoNuevoCodigo} el {DateTime.Now:dd/MM/yyyy}." +
                                       (!string.IsNullOrWhiteSpace(motivo) ? $" Motivo: {motivo.Trim()}." : "");
 
@@ -91,7 +90,6 @@ namespace CapaNegocio
                 throw;
             }
         }
-        // Agrega estos métodos en CapaNegocio/InscripcionService.cs:
 
         public (decimal TotalPagadoClasesUSD, int ClasesVistas, decimal DeudaUSD, decimal SaldoAdelantadoUSD, bool PagoMatricula)
             ObtenerBalanceEstudianteEnCurso(int inscripcionId, int grupoId, decimal precioClase)
@@ -107,7 +105,30 @@ namespace CapaNegocio
                 clasesVistas = Convert.ToInt32(cmdClases.ExecuteScalar());
             }
 
-            // 2. Total pagado en clases
+            // 2. Detectar si el grupo ve 2 clases por semana para no duplicar la deuda
+            string grupoNombre = "";
+            int duracionSemanas = 0;
+            int totalClasesActivas = 0;
+            using (var cmdInfo = new MySqlCommand(
+                "SELECT COALESCE(g.Nombre, '') AS GrupoNombre, c.DuracionSemanas, " +
+                "(SELECT COUNT(*) FROM CalendarioClases cc WHERE cc.GrupoId = g.Id AND cc.Estado NOT IN ('Nula', 'Festivo')) AS TotalClases " +
+                "FROM Grupos g JOIN Cursos c ON g.CursoCodigo = c.Codigo WHERE g.Id = @grupoId", conn))
+            {
+                cmdInfo.Parameters.AddWithValue("@grupoId", grupoId);
+                using var r = cmdInfo.ExecuteReader();
+                if (r.Read())
+                {
+                    grupoNombre = r.GetString("GrupoNombre");
+                    duracionSemanas = r.GetInt32("DuracionSemanas");
+                    totalClasesActivas = r.GetInt32("TotalClases");
+                }
+            }
+
+            bool esDosClasesPorSemana = (duracionSemanas > 0 && totalClasesActivas > duracionSemanas) ||
+                                        CalendarioService.EsHorarioDoble(grupoNombre);
+            decimal precioPorSesion = esDosClasesPorSemana ? (precioClase / 2m) : precioClase;
+
+            // 3. Total pagado en clases
             decimal totalPagadoClases = 0;
             using (var cmdPagos = new MySqlCommand(
                 "SELECT COALESCE(SUM(TotalEnVes / COALESCE((SELECT tc.Tasa FROM TasasCambio tc WHERE tc.Fecha = DATE(p.FechaPago) AND tc.MonedaOrigen = 'BCV' LIMIT 1), 1)), 0) " +
@@ -117,7 +138,7 @@ namespace CapaNegocio
                 totalPagadoClases = Convert.ToDecimal(cmdPagos.ExecuteScalar());
             }
 
-            // 3. Verificó si pagó matrícula
+            // 4. Verificó si pagó matrícula
             bool pagoMatricula = false;
             using (var cmdMat = new MySqlCommand("SELECT COUNT(*) FROM Pagos WHERE InscripcionId = @insId AND Estado = 'Vigente' AND ConceptoId = 1", conn))
             {
@@ -125,9 +146,9 @@ namespace CapaNegocio
                 pagoMatricula = Convert.ToInt32(cmdMat.ExecuteScalar()) > 0;
             }
 
-            decimal costoClasesVistas = clasesVistas * precioClase;
-            decimal deuda = Math.Max(0, costoClasesVistas - totalPagadoClases);
-            decimal saldoAdelantado = Math.Max(0, totalPagadoClases - costoClasesVistas);
+            decimal costoClasesVistas = Math.Round(clasesVistas * precioPorSesion, 2);
+            decimal deuda = Math.Max(0, Math.Round(costoClasesVistas - totalPagadoClases, 2));
+            decimal saldoAdelantado = Math.Max(0, Math.Round(totalPagadoClases - costoClasesVistas, 2));
 
             return (totalPagadoClases, clasesVistas, deuda, saldoAdelantado, pagoMatricula);
         }
@@ -146,7 +167,6 @@ namespace CapaNegocio
         {
             string fechaHoy = DateTime.Now.ToString("dd/MM/yyyy");
 
-            // Construcción de notas históricas
             string detalleDeuda = deudaUSD > 0
                 ? (perdonarDeuda ? $"Deuda de {deudaUSD:N2} $ PERDONADA." : $"Deuda de {deudaUSD:N2} $ NO perdonada (pendiente).")
                 : "Sin deuda previa.";
@@ -163,7 +183,6 @@ namespace CapaNegocio
                 notaOrigen,
                 notaDestino);
 
-            // Auditoría estricta contra malversación
             string detalleAuditoria = $"Cambio de Carrera para {inscripcionActual.NombreCompleto} ({inscripcionActual.Cedula}). " +
                                       $"De: {inscripcionActual.CursoNombre} -> A: {nuevoCursoNombre} ([{nuevoGrupoCodigo}]). " +
                                       $"Deuda previa: {deudaUSD:N2} $ ({(perdonarDeuda ? "PERDONADA/CONDONADA" : "COBRABLE")}). " +
@@ -172,7 +191,6 @@ namespace CapaNegocio
             _auditoria.Registrar("CAMBIO_CURSO", "Inscripciones", inscripcionActual.InscripcionId.ToString(),
                 $"Curso anterior: {inscripcionActual.CursoNombre}", detalleAuditoria, true);
         }
-        // Agrega estos métodos en CapaNegocio/InscripcionService.cs:
 
         public (bool Existe, bool EstaActiva, string EstadoPrevio, string GrupoCodigo, string CursoNombre)
             ValidarHistorialInscripcion(string cedula, string cursoCodigo)
@@ -194,7 +212,6 @@ namespace CapaNegocio
             decimal precioClaseDestino = cursoDestino.PrecioMensualidad;
             decimal montoCreditoFinalUSD = 0m;
 
-            // LÓGICA DE RECONOCIMIENTO DE CLASES (1 a 1)
             if (clasesAReconocer > 0)
             {
                 if (precioClaseDestino <= precioClaseOrigen)
@@ -203,18 +220,12 @@ namespace CapaNegocio
                 }
                 else
                 {
-                    if (cobrarDiferenciaPrecio)
-                    {
-                        montoCreditoFinalUSD = clasesAReconocer * precioClaseOrigen;
-                    }
-                    else
-                    {
-                        montoCreditoFinalUSD = clasesAReconocer * precioClaseDestino;
-                    }
+                    montoCreditoFinalUSD = cobrarDiferenciaPrecio
+                        ? clasesAReconocer * precioClaseOrigen
+                        : clasesAReconocer * precioClaseDestino;
                 }
             }
 
-            // Matrícula exonerada automáticamente
             decimal matriculaConvalidadaUSD = cursoDestino.PrecioInscripcion;
             string fechaHoy = DateTime.Now.ToString("dd/MM/yyyy");
 

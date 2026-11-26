@@ -193,5 +193,39 @@ namespace Sistema_de_Cobros_2._0
                 }
             }
         }
+
+        private void BtnRestaurarNula_Click(object sender, RoutedEventArgs e)
+{
+    if (sender is Button btn && btn.DataContext is ClaseProgramada clase && cmbGrupos.SelectedItem is HorarioItemUI grupo)
+    {
+        // Validación: Solo se puede restaurar si actualmente está Nula
+        if (clase.Estado != "Nula")
+        {
+            AlertaWindow.MostrarInfo("Esta fecha no está marcada como Nula ni Suspendida.");
+            return;
+        }
+
+        if (AlertaWindow.SolicitarConfirmacion(
+            $"¿Desea restaurar la clase del {clase.FechaClase:dd/MM/yyyy} como VÁLIDA?\n\n" +
+            "• Su estado volverá a contar como clase vista.\n" +
+            "• La clase de reposición que se había agregado al final del calendario será eliminada.", 
+            "Deshacer Clase Nula"))
+        {
+            try
+            {
+                _calendarioService.RevertirClaseNula(clase.Id, grupo.Id);
+                AlertaWindow.MostrarExito("Clase restaurada exitosamente. El calendario volvió a su duración original.");
+                
+                // Recargar grilla e indicador automático
+                CargarClases(grupo.Id);
+                ActualizarIndicadorProgreso(grupo.Id);
+            }
+            catch (Exception ex)
+            {
+                AlertaWindow.MostrarError($"Error al restaurar clase: {ex.Message}");
+            }
+        }
+    }
+}
     }
 }

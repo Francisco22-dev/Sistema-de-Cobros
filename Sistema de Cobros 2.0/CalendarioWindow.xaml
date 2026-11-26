@@ -142,9 +142,15 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
+                                        <!-- Botón para anular -->
                                         <Button Content="Faltó Profesor (NULA)" Background="#EF4444" Foreground="White" 
-                                                Padding="10,4" BorderThickness="0" Margin="0,0,6,0" Cursor="Hand"
-                                                Click="BtnNula_Click" ToolTip="Anula esta fecha y agrega una semana de reposición al final"/>
+                        Padding="8,4" BorderThickness="0" Margin="0,0,6,0" Cursor="Hand"
+                        Click="BtnNula_Click" ToolTip="Anula esta fecha y agrega una semana de reposición al final"/>
+
+                                        <!-- NUEVO BOTÓN: Para revertir si se equivocó de día -->
+                                        <Button Content="Restaurar Clase" Background="#10B981" Foreground="White" 
+                        Padding="8,4" BorderThickness="0" Cursor="Hand"
+                        Click="BtnRestaurarNula_Click" ToolTip="Revierte la anulación y quita la clase extra del final"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

@@ -139,6 +139,122 @@ namespace CapaDatos
             return result == DBNull.Value ? 0 : Convert.ToDecimal(result);
         }
 
+        public Pago? ObtenerPorId(int pagoId)
+        {
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var cmd = new MySqlCommand(
+                "SELECT p.*, e.NombreCompleto AS NombreEstudiante " +
+                "FROM Pagos p " +
+                "JOIN Estudiantes e ON p.EstudianteCedula = e.Cedula " +
+                "WHERE p.Id = @id LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("@id", pagoId);
+
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) return null;
+
+            return new Pago
+            {
+                Id = reader.GetInt32("Id"),
+                NumeroRecibo = reader.GetString("NumeroRecibo"),
+                EstudianteCedula = reader.GetString("EstudianteCedula"),
+                InscripcionId = reader.GetInt32("InscripcionId"),
+                ConceptoId = reader.GetInt32("ConceptoId"),
+                FechaPago = reader.GetDateTime("FechaPago"),
+                FechaVencimiento = reader.GetDateTime("FechaVencimiento"),
+                Total = reader.GetDecimal("Total"),
+                TotalEnVes = reader.GetDecimal("TotalEnVes"),
+                MonedaCodigo = reader.GetString("MonedaCodigo"),
+                UsuarioRegistra = reader.GetString("UsuarioRegistra"),
+                Estado = reader.GetString("Estado"),
+                Observaciones = reader.IsDBNull(reader.GetOrdinal("Observaciones")) ? null : reader.GetString("Observaciones"),
+                NombreEstudiante = reader.GetString("NombreEstudiante")
+            };
+        }
+
+        public List<MetodoPago> ObtenerMetodosPago()
+        {
+            var lista = new List<MetodoPago>();
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var cmd = new MySqlCommand("SELECT Id, Codigo, Nombre, Activo FROM MetodosPago WHERE Activo = TRUE ORDER BY Id", conn);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                lista.Add(new MetodoPago(reader.GetString("Codigo"), reader.GetString("Nombre"))
+                {
+                    Id = reader.GetInt32("Id"),
+                    Activo = reader.GetBoolean("Activo")
+                });
+            }
+            return lista;
+        }
+
+        public decimal ObtenerTasaBcvParaFecha(DateTime fecha)
+        {
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var cmd = new MySqlCommand(
+                "SELECT Tasa FROM TasasCambio " +
+                "WHERE MonedaOrigen = 'BCV' AND MonedaDestino = 'BS' AND Fecha <= @fecha " +
+                "ORDER BY Fecha DESC, Id DESC LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("@fecha", fecha.Date);
+            var obj = cmd.ExecuteScalar();
+            return obj != null && obj != DBNull.Value ? Convert.ToDecimal(obj) : 1m;
+        }
+
+        public void ActualizarPagoConDetalles(Pago pagoActualizado, List<PagoDetalle> nuevosDetalles)
+        {
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var tx = conn.BeginTransaction();
+
+            try
+            {
+                using (var cmdDel = new MySqlCommand("DELETE FROM PagoDetalles WHERE PagoId = @pagoId", conn, tx))
+                {
+                    cmdDel.Parameters.AddWithValue("@pagoId", pagoActualizado.Id);
+                    cmdDel.ExecuteNonQuery();
+                }
+
+                using (var cmdUpd = new MySqlCommand(
+                    "UPDATE Pagos SET ConceptoId = @conceptoId, FechaPago = @fechaPago, " +
+                    "Total = @total, TotalEnVes = @totalEnVes, MonedaCodigo = @moneda, Observaciones = @obs " +
+                    "WHERE Id = @id", conn, tx))
+                {
+                    cmdUpd.Parameters.AddWithValue("@conceptoId", pagoActualizado.ConceptoId);
+                    cmdUpd.Parameters.AddWithValue("@fechaPago", pagoActualizado.FechaPago);
+                    cmdUpd.Parameters.AddWithValue("@total", pagoActualizado.Total);
+                    cmdUpd.Parameters.AddWithValue("@totalEnVes", pagoActualizado.TotalEnVes);
+                    cmdUpd.Parameters.AddWithValue("@moneda", pagoActualizado.MonedaCodigo);
+                    cmdUpd.Parameters.AddWithValue("@obs", string.IsNullOrWhiteSpace(pagoActualizado.Observaciones)
+                        ? (object)DBNull.Value
+                        : pagoActualizado.Observaciones!.Trim());
+                    cmdUpd.Parameters.AddWithValue("@id", pagoActualizado.Id);
+                    cmdUpd.ExecuteNonQuery();
+                }
+
+                foreach (var d in nuevosDetalles)
+                {
+                    using var cmdIns = new MySqlCommand(
+                        "INSERT INTO PagoDetalles (PagoId, MetodoPagoId, Monto, MonedaCodigo, TasaCambio, MontoEnVes, Referencia) " +
+                        "VALUES (@pagoId, @metodoId, @monto, @moneda, @tasa, @montoVes, @ref)", conn, tx);
+                    cmdIns.Parameters.AddWithValue("@pagoId", pagoActualizado.Id);
+                    cmdIns.Parameters.AddWithValue("@metodoId", d.MetodoPagoId);
+                    cmdIns.Parameters.AddWithValue("@monto", d.Monto);
+                    cmdIns.Parameters.AddWithValue("@moneda", d.MonedaCodigo);
+                    cmdIns.Parameters.AddWithValue("@tasa", d.TasaCambio);
+                    cmdIns.Parameters.AddWithValue("@montoVes", d.MontoEnVes);
+                    cmdIns.Parameters.AddWithValue("@ref", string.IsNullOrWhiteSpace(d.Referencia)
+                        ? (object)DBNull.Value
+                        : d.Referencia!.Trim());
+                    cmdIns.ExecuteNonQuery();
+                }
+
+                tx.Commit();
+            }
+            catch
+            {
+                tx.Rollback();
+                throw;
+            }
+        }
         public List<PagoDetalle> ObtenerDetalles(int pagoId)
         {
             var lista = new List<PagoDetalle>();
@@ -152,7 +268,6 @@ namespace CapaDatos
             }
             return lista;
         }
-
         private Pago MapearPago(MySqlDataReader reader)
         {
             return new Pago(reader.GetString("NumeroRecibo"), reader.GetString("EstudianteCedula"), reader.GetInt32("InscripcionId"), reader.GetInt32("ConceptoId"), reader.GetDecimal("Total"), reader.GetString("MonedaCodigo"), reader.GetString("UsuarioRegistra"), reader.GetDateTime("FechaVencimiento"))
@@ -206,5 +321,6 @@ namespace CapaDatos
             var result = cmd.ExecuteScalar();
             return result?.ToString();
         }
+        
     }
 }

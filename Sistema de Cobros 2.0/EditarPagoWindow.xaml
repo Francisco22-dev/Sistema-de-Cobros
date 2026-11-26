@@ -1,0 +1,221 @@
+﻿<Window x:Class="Sistema_de_Cobros_2._0.EditarPagoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Editar Pago (SuperAdmin)" Height="670" Width="760"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Background="#F0F2F5">
+
+    <Window.Resources>
+        <Style x:Key="ModernTextBox" TargetType="TextBox">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="BorderBrush" Value="#D1D5DB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="White"/>
+        </Style>
+
+        <Style x:Key="ModernComboBox" TargetType="ComboBox">
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="BorderBrush" Value="#D1D5DB"/>
+            <Setter Property="Background" Value="White"/>
+        </Style>
+
+        <Style x:Key="BotonRedondeado" TargetType="Button">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="0.88"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="15">
+        <Border Background="White" CornerRadius="10" Padding="20">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="1" Opacity="0.1"/>
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- ENCABEZADO DEL RECIBO -->
+                <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                    <TextBlock Text="Edición Segura de Recibo" FontSize="20" FontWeight="Bold" Foreground="#D97706"/>
+                    <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,6,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="txtCabeceraRecibo" Text="Recibo: ... • C.I.: ..." FontWeight="Bold" FontSize="13" Foreground="#92400E"/>
+                            <TextBlock x:Name="txtSubCabecera" Text="Alumno: ... • Registrado por: ..." FontSize="12" Foreground="#78350F" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- DATOS GENERALES EDITABLES -->
+                <Grid Grid.Row="1" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="0.6*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                        <TextBlock Text="Concepto de Pago" FontSize="11" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="cmbConcepto" Style="{StaticResource ModernComboBox}">
+                            <ComboBoxItem Content="Inscripción" Tag="1"/>
+                            <ComboBoxItem Content="Mensualidad" Tag="2"/>
+                            <ComboBoxItem Content="Semana (Clase)" Tag="3"/>
+                            <ComboBoxItem Content="Material Didáctico" Tag="4"/>
+                            <ComboBoxItem Content="Certificación" Tag="5"/>
+                            <ComboBoxItem Content="Otro" Tag="6"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                        <TextBlock Text="Fecha del Pago" FontSize="11" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,4"/>
+                        <DatePicker x:Name="dpFechaPago" Padding="5" SelectedDateChanged="DpFechaPago_SelectedDateChanged"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Hora (HH:mm)" FontSize="11" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,4"/>
+                        <TextBox x:Name="txtHoraPago" Style="{StaticResource ModernTextBox}" MaxLength="5"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- OBSERVACIONES + FORMULARIO DE MÉTODOS DE PAGO -->
+                <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                    <TextBlock Text="Nota / Observaciones" FontSize="11" FontWeight="SemiBold" Foreground="#555" Margin="0,0,0,4"/>
+                    <TextBox x:Name="txtObservaciones" Style="{StaticResource ModernTextBox}" Margin="0,0,0,12"/>
+
+                    <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" Padding="12">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="txtTituloDetalle" Text="Métodos de Pago y Referencias (Añadir o seleccionar fila para editar)"
+                                           FontWeight="Bold" FontSize="12" Foreground="#1E40AF" VerticalAlignment="Center"/>
+                                <Button x:Name="btnCancelarDetalle" Grid.Column="1" Content="✕ Cancelar Edición"
+                                        Style="{StaticResource BotonRedondeado}" Background="#E5E7EB" Foreground="#444"
+                                        FontSize="11" FontWeight="SemiBold" Padding="8,4" Visibility="Collapsed"
+                                        Click="BtnCancelarEdicionDetalle_Click"/>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.5*"/>
+                                    <ColumnDefinition Width="0.8*"/>
+                                    <ColumnDefinition Width="1*"/>
+                                    <ColumnDefinition Width="1*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                    <TextBlock Text="Método" FontSize="11" Foreground="#666"/>
+                                    <ComboBox x:Name="cmbMetodo" Style="{StaticResource ModernComboBox}"
+                                              DisplayMemberPath="Nombre" SelectedValuePath="Id"
+                                              SelectionChanged="CmbMetodo_SelectionChanged"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                                    <TextBlock Text="Moneda" FontSize="11" Foreground="#666"/>
+                                    <ComboBox x:Name="cmbMoneda" Style="{StaticResource ModernComboBox}" SelectionChanged="CmbMoneda_SelectionChanged">
+                                        <ComboBoxItem Content="BS" IsSelected="True"/>
+                                        <ComboBoxItem Content="$"/>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" Margin="0,0,6,0">
+                                    <TextBlock Text="Monto" FontSize="11" Foreground="#666"/>
+                                    <TextBox x:Name="txtMonto" Style="{StaticResource ModernTextBox}"
+                                             PreviewTextInput="ValidarNumeroDecimal_PreviewTextInput"
+                                             DataObject.Pasting="ValidarNumeroDecimal_Pasting"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="3">
+                                    <TextBlock Text="Tasa BCV" FontSize="11" Foreground="#666"/>
+                                    <TextBox x:Name="txtTasa" Style="{StaticResource ModernTextBox}"
+                                             PreviewTextInput="ValidarNumeroDecimal_PreviewTextInput"
+                                             DataObject.Pasting="ValidarNumeroDecimal_Pasting"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                    <TextBlock Text="Referencia Bancaria" FontSize="11" Foreground="#666"/>
+                                    <TextBox x:Name="txtReferencia" Style="{StaticResource ModernTextBox}"/>
+                                </StackPanel>
+                                <Button x:Name="btnGuardarDetalle" Grid.Column="1" Content="+ Añadir Método"
+                                        Style="{StaticResource BotonRedondeado}" Background="#2196F3" Foreground="White"
+                                        FontWeight="Bold" Padding="14,8" VerticalAlignment="Bottom"
+                                        Click="BtnGuardarDetalle_Click"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- TABLA DE MÉTODOS DE PAGO -->
+                <DataGrid Grid.Row="3" x:Name="dgDetalles" AutoGenerateColumns="False" IsReadOnly="True"
+                          HeadersVisibility="Column" Background="Transparent" BorderThickness="1"
+                          BorderBrush="#E5E7EB" RowBackground="White" AlternatingRowBackground="#F9FAFB"
+                          SelectionChanged="DgDetalles_SelectionChanged" Margin="0,0,0,12">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Método" Binding="{Binding MetodoNombre}" Width="140"/>
+                        <DataGridTextColumn Header="Monto" Binding="{Binding MontoStr}" Width="100"/>
+                        <DataGridTextColumn Header="Tasa" Binding="{Binding TasaCambio, StringFormat=N2}" Width="75"/>
+                        <DataGridTextColumn Header="Equiv. Bs" Binding="{Binding MontoEnVes, StringFormat=N2}" Width="100"/>
+                        <DataGridTextColumn Header="Referencia" Binding="{Binding Referencia}" Width="*"/>
+                        <DataGridTemplateColumn Header="Quitar" Width="60">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="✕" Background="Transparent" Foreground="#EF4444" BorderThickness="0"
+                                            FontWeight="Bold" Cursor="Hand" Click="BtnEliminarDetalle_Click"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- TOTALES Y BOTONES FINALES -->
+                <Grid Grid.Row="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock x:Name="txtTotalRecalculado" Text="Nuevo Total: 0,00 BS" FontSize="16" FontWeight="Bold" Foreground="#111827"/>
+                        <TextBlock x:Name="txtTotalVesRecalculado" Text="Total en Bolívares (Contable): 0,00 Bs" FontSize="11" Foreground="#6B7280"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="Cancelar" Background="Transparent" Foreground="#666" BorderThickness="0"
+                                Padding="15,10" Cursor="Hand" Click="BtnCancelar_Click"/>
+                        <Button Content="Guardar Cambios (Auditable)" Style="{StaticResource BotonRedondeado}"
+                                Background="#D97706" Foreground="White" FontWeight="Bold" Padding="18,10"
+                                Margin="10,0,0,0" Click="BtnGuardarCambios_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

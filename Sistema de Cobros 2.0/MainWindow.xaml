@@ -206,14 +206,17 @@
                             <!-- MONTO CON VALIDACIÓN NUMÉRICA EN VIVO -->
                             <StackPanel Grid.Column="2" Margin="5,0,0,0">
                                 <TextBlock Text="Monto" FontSize="11" Foreground="#666"/>
-                                <TextBox x:Name="txtMontoDetalle" Style="{StaticResource ModernTextBox}" Margin="0,2,0,0" 
-                                         PreviewTextInput="ValidarNumeroDecimal_PreviewTextInput"/>
+                                <TextBox x:Name="txtMontoDetalle" Style="{StaticResource ModernTextBox}" Margin="0,2,0,0"
+         PreviewTextInput="ValidarNumeroDecimal_PreviewTextInput"
+         DataObject.Pasting="ValidarNumeroDecimal_Pasting"/>
                             </StackPanel>
                         </Grid>
 
                         <StackPanel Margin="0,0,0,10">
                             <TextBlock Text="Referencia (Solo para transferencias/PM)" FontSize="11" Foreground="#666"/>
-                            <TextBox x:Name="txtReferenciaDetalle" Style="{StaticResource ModernTextBox}" Margin="0,2,0,0"/>
+                            <TextBox x:Name="txtReferenciaDetalle" Style="{StaticResource ModernTextBox}" Margin="0,2,0,0"
+         PreviewTextInput="ValidarAlfanumerico_PreviewTextInput"
+         DataObject.Pasting="PegarAlfanumerico_Pasting"/>
                         </StackPanel>
 
                         <!-- NOTA / OBSERVACIÓN -->
@@ -401,6 +404,9 @@
                                 <Button x:Name="btnReimprimirDigitalBarra" Content="📄 Abrir Copia Digital" Style="{StaticResource BotonRedondeado}" 
                             Background="#2196F3" Foreground="White" FontWeight="Bold" Padding="10,6" 
                             IsEnabled="False" Click="BtnReimprimirDigitalBarra_Click"/>
+                                <Button x:Name="btnEditarPagoBarra" Content="✎ Editar Pago" Style="{StaticResource BotonRedondeado}"
+        Background="#F59E0B" Foreground="White" FontWeight="Bold" Padding="10,6" Margin="0,0,6,0"
+        IsEnabled="False" Visibility="Collapsed" Click="BtnEditarPagoBarra_Click"/>
                             </StackPanel>
                         </Grid>
                     </Border>

@@ -67,5 +67,9 @@ namespace CapaNegocio
             _repository.Desactivar(cedula);
             _auditoria.Registrar("DESACTIVAR", "Estudiantes", cedula, "Activo:True", "Activo:False", true);
         }
+        public Estudiante? ObtenerPorCedula(string cedula)
+        {
+            return _repository.ObtenerPorCedula(cedula);
+        }
     }
 }

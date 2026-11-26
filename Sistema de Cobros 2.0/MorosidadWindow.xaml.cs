@@ -19,33 +19,59 @@ namespace Sistema_de_Cobros_2._0
             dgMorosos.ItemsSource = _listaCompleta;
         }
 
+        private string ConstruirMensajeCobro(MorosidadInfo moroso)
+        {
+            if (moroso.ClasesEnDeuda >= 4)
+            {
+                return $"Hola, {moroso.NombreCompleto}. Te saludamos de administración de CEVENCA.\n" +
+                       $"Por políticas de la academia, al alcanzar la cuarta clase con saldo pendiente, tus actividades académicas han sido suspendidas temporalmente.\n" +
+                       $"Curso: {moroso.Curso}\n" +
+                       $"Pendiente: {moroso.ClasesEnDeuda} clases ({moroso.DeudaBCV:N2} Bs.)\n" +
+                       $"Para reactivar tu ingreso y continuar viendo clases con normalidad, debes ponerte al día con el pago total y enviar el comprobante a pagos@cevenca.com indicando tu nombre completo y cédula.";
+            }
+            else
+            {
+                return $"Hola, {moroso.NombreCompleto}. Le saludamos cordialmente de CEVENCA.\n" +
+                       $"Le escribimos para recordarle que, a la fecha, presenta un saldo pendiente de {moroso.DeudaBCV:N2} Bs. correspondiente a {moroso.ClasesEnDeuda} clases del curso de {moroso.Curso}.\n" +
+                       $"Agradecemos ponerse al corriente con la totalidad del pago a la brevedad posible para mantener su solvencia administrativa y garantizar la continuidad de sus actividades.\n" +
+                       $"Una vez realizado, por favor envíe el comprobante al correo pagos@cevenca.com indicando su nombre completo y número de cédula.";
+            }
+        }
+
         private void BtnWhatsApp_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.DataContext is MorosidadInfo moroso)
             {
                 string telefonoWeb = _morosidadService.FormatearTelefonoWhatsapp(moroso.Telefono);
-                string mensaje;
-
-                if (moroso.ClasesEnDeuda >= 4)
-                {
-                    // Plantilla formal para 4 o más clases (Suspensión temporal)
-                    mensaje = $"Hola, {moroso.NombreCompleto}. Te saludamos de administración de CEVENCA.\n" +
-                              $"Por políticas de la academia, al alcanzar la cuarta clase con saldo pendiente, tus actividades académicas han sido suspendidas temporalmente.\n" +
-                              $"Curso: {moroso.Curso}\n" +
-                              $"Pendiente: {moroso.ClasesEnDeuda} clases ({moroso.DeudaBCV:N2} Bs.)\n" +
-                              $"Para reactivar tu ingreso y continuar viendo clases con normalidad, debes ponerte al día con el pago total y enviar el comprobante a pagos@cevenca.com indicando tu nombre completo y cédula.";
-                }
-                else
-                {
-                    // Plantilla cordial para 2 a 3 clases
-                    mensaje = $"Hola, {moroso.NombreCompleto}. Le saludamos cordialmente de CEVENCA.\n" +
-                              $"Le escribimos para recordarle que, a la fecha, presenta un saldo pendiente de {moroso.DeudaBCV:N2} Bs. correspondiente a {moroso.ClasesEnDeuda} clases del curso de {moroso.Curso}.\n" +
-                              $"Agradecemos ponerse al corriente con la totalidad del pago a la brevedad posible para mantener su solvencia administrativa y garantizar la continuidad de sus actividades.\n" +
-                              $"Una vez realizado, por favor envíe el comprobante al correo pagos@cevenca.com indicando su nombre completo y número de cédula.";
-                }
-
+                string mensaje = ConstruirMensajeCobro(moroso);
                 string url = $"https://web.whatsapp.com/send?phone={telefonoWeb}&text={Uri.EscapeDataString(mensaje)}";
+
                 Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            }
+        }
+
+        private void BtnCorreo_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.DataContext is MorosidadInfo moroso)
+            {
+                string correo = moroso.Email?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(correo) || !correo.Contains("@") ||
+                    correo.Contains("noposee", StringComparison.OrdinalIgnoreCase) ||
+                    correo.Contains("noposse", StringComparison.OrdinalIgnoreCase) ||
+                    correo.Contains("nopoisee", StringComparison.OrdinalIgnoreCase))
+                {
+                    AlertaWindow.MostrarAdvertencia($"El estudiante '{moroso.NombreCompleto}' no posee un correo electrónico válido registrado.");
+                    return;
+                }
+
+                string asunto = moroso.ClasesEnDeuda >= 4
+                    ? $"Aviso de Suspensión Temporal por Mora - CEVENCA ({moroso.Curso})"
+                    : $"Recordatorio de Saldo Pendiente - CEVENCA ({moroso.Curso})";
+
+                string cuerpo = ConstruirMensajeCobro(moroso);
+                string mailto = $"mailto:{correo}?subject={Uri.EscapeDataString(asunto)}&body={Uri.EscapeDataString(cuerpo)}";
+
+                Process.Start(new ProcessStartInfo { FileName = mailto, UseShellExecute = true });
             }
         }
         private List<MorosidadInfo> _listaCompleta; // NUEVA VARIABLE GLOBAL

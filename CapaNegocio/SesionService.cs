@@ -34,7 +34,13 @@ namespace CapaNegocio
 
         public bool EsAdministrador()
         {
-            return UsuarioActual != null && (UsuarioActual.Rol == "Admin" || UsuarioActual.Rol == "Programador");
+            return UsuarioActual != null &&
+                (UsuarioActual.Rol == "Admin" || UsuarioActual.Rol == "Programador" || UsuarioActual.Rol == "SuperAdmin");
+        }
+
+        public bool EsSuperAdmin()
+        {
+            return UsuarioActual != null && UsuarioActual.Rol == "SuperAdmin";
         }
     }
 }

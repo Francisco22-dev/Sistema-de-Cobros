@@ -35,8 +35,8 @@ namespace CapaNegocio
         {
             var todos = _repository.ObtenerTodos();
             if (incluirProgramador)
-                return todos;
-            return todos.FindAll(u => u.Rol != "Programador");
+                return todos.FindAll(u => u.Rol != "SuperAdmin");
+            return todos.FindAll(u => u.Rol != "Programador" && u.Rol != "SuperAdmin");
         }
 
         public bool ValidarCredenciales(string username, string password, out Usuario? usuario)
@@ -95,8 +95,8 @@ namespace CapaNegocio
             {
                 var usuario = _repository.ObtenerTodos().Find(u => u.Username == username);
                 if (usuario == null) throw new InvalidOperationException("Usuario no encontrado.");
-                if (usuario.Rol == "Programador") throw new InvalidOperationException("No se puede modificar el usuario programador.");
-
+                if (usuario.Rol == "Programador" || usuario.Rol == "SuperAdmin")
+                    throw new InvalidOperationException("No se puede modificar este usuario.");
                 string datosAnteriores = $"Nombre:{usuario.NombreCompleto}, Rol:{usuario.Rol}, Activo:{usuario.Activo}";
                 usuario.NombreCompleto = nombreCompleto;
                 usuario.Rol = rol;
@@ -119,9 +119,9 @@ namespace CapaNegocio
             try
             {
                 var usuario = _repository.ObtenerTodos().Find(u => u.Username == username);
-                if (usuario == null) throw new InvalidOperationException("Usuario no encontrado.");
-                if (usuario.Rol == "Programador" || usuario.Rol == "Admin")
-                    throw new InvalidOperationException("No se puede desactivar este usuario.");
+                if (usuario == null) throw new InvalidOperationException("Usuario no encontrado."); 
+                if (usuario.Rol == "Programador" || usuario.Rol == "SuperAdmin")
+                    throw new InvalidOperationException("No se puede modificar este usuario.");
 
                 usuario.Activo = false;
                 _repository.Actualizar(usuario);
@@ -139,7 +139,8 @@ namespace CapaNegocio
             var usuario = _repository.ObtenerTodos().Find(u => u.Username == username);
             if (usuario == null)
                 throw new InvalidOperationException("Usuario no encontrado.");
-
+            if (usuario.Rol == "Programador" || usuario.Rol == "SuperAdmin")
+                throw new InvalidOperationException("No se puede modificar este usuario.");
             usuario.Activo = true;
             _repository.Actualizar(usuario);
 
@@ -152,7 +153,7 @@ namespace CapaNegocio
             {
                 var usuario = _repository.ObtenerTodos().Find(u => u.Username == username);
                 if (usuario == null) throw new InvalidOperationException("Usuario no encontrado.");
-                if (usuario.Rol == "Programador" || usuario.Rol == "Admin")
+                if (usuario.Rol == "Programador" || usuario.Rol == "Admin" || usuario.Rol == "SuperAdmin")
                     throw new InvalidOperationException("No se puede eliminar este usuario.");
 
                 string datos = $"Username:{username}, Nombre:{usuario.NombreCompleto}, Rol:{usuario.Rol}";

@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Sistema_de_Cobros_2._0.EstudiantesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Gestión de Estudiantes e Inscripciones" Height="700" Width="1060"
+        Title="Gestión de Estudiantes e Inscripciones" Height="690" Width="1100"
         WindowStartupLocation="CenterOwner" Background="#F0F2F5">
 
     <Window.Resources>
@@ -39,7 +39,7 @@
         <Grid Margin="15">
             <TabControl Background="White" BorderBrush="#E5E7EB">
 
-                <!-- PESTAÑA 1: GESTIÓN DE INSCRIPCIONES, BAJAS Y TRASLADOS -->
+                <!-- PESTAÑA 1: GESTIÓN DE INSCRIPCIONES, EDICIÓN, BAJAS Y TRASLADOS -->
                 <TabItem Header="Inscripciones y Desertores" Padding="15,8" FontWeight="SemiBold">
                     <Grid Margin="15">
                         <Grid.RowDefinitions>
@@ -56,7 +56,7 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Buscar Alumno o Código:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#555"/>
+                                <TextBlock Text="Buscar Alumno o Código de Curso/Grupo:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#555"/>
                                 <TextBox x:Name="txtBuscar" Width="280" Style="{StaticResource ModernTextBox}" 
                                          TextChanged="TxtBuscar_TextChanged"/>
                             </StackPanel>
@@ -79,25 +79,30 @@
                                   HeadersVisibility="Column" Background="Transparent" BorderThickness="1" 
                                   BorderBrush="#E5E7EB" RowBackground="White" AlternatingRowBackground="#F9FAFB"
                                   SelectionChanged="DgInscripciones_SelectionChanged">
+
+                            <!-- MENÚ DE CLIC DERECHO PARA COPIADO RÁPIDO -->
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="📋 Copiar Cédula del Alumno" Click="MenuCopiarCedula_Click"/>
+                                    <MenuItem Header="📋 Copiar Cédula" FontWeight="Bold" Click="BtnCopiarCedulaAlumno_Click"/>
+                                    <MenuItem Header="✏️ Editar Datos del Alumno" Click="BtnAbrirModalEditarAlumno_Click"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
+
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="N°" Binding="{Binding NumeroFila}" Width="45">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="FontWeight" Value="Bold"/>
-                                                <Setter Property="Foreground" Value="#6B7280"/>
-                                                <Setter Property="HorizontalAlignment" Value="Center"/>
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
-                                    <DataGridTextColumn Header="Cédula" Binding="{Binding Cedula}" Width="90"/>
+                                <DataGridTextColumn x:Name="colNumeroFila" Header="N°" Binding="{Binding NumeroFila}" Width="45" Visibility="Collapsed">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                            <Setter Property="Foreground" Value="#1976D2"/>
+                                            <Setter Property="HorizontalAlignment" Value="Center"/>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+
+                                <DataGridTextColumn Header="Cédula" Binding="{Binding Cedula}" Width="90"/>
                                 <DataGridTextColumn Header="Estudiante" Binding="{Binding NombreCompleto}" Width="180"/>
-                                <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="110"/>
-                                <DataGridTextColumn Header="Grupo / Cohorte" Binding="{Binding GrupoCodigo}" Width="110">
+                                <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="105"/>
+                                <DataGridTextColumn Header="Grupo" Binding="{Binding GrupoCodigo}" Width="95">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -105,8 +110,8 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="Curso y Horario" Binding="{Binding CursoHorarioSolo}" Width="250"/>
-                                <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="90">
+                                <DataGridTextColumn Header="Curso y Horario" Binding="{Binding CursoHorarioSolo}" Width="240"/>
+                                <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="85">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="FontWeight" Value="Bold"/>
@@ -120,7 +125,7 @@
 
                         <!-- PANEL DE ACCIONES INFERIOR -->
                         <Border Grid.Row="2" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" 
-                                CornerRadius="6" Padding="15" Margin="0,15,0,0">
+                                CornerRadius="6" Padding="12" Margin="0,12,0,0">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -128,8 +133,8 @@
                                 </Grid.RowDefinitions>
 
                                 <TextBlock x:Name="txtAlumnoSeleccionado" Grid.Row="0" 
-                                           Text="Seleccione un estudiante de la tabla superior para gestionar su estado o cambiarlo de curso." 
-                                           FontWeight="Bold" Foreground="#333" Margin="0,0,0,10"/>
+                                           Text="Seleccione un estudiante de la tabla superior para editar sus datos, gestionar su estado o cambiarlo de curso." 
+                                           FontWeight="Bold" Foreground="#333" Margin="0,0,0,8"/>
 
                                 <Grid Grid.Row="1" x:Name="panelAcciones" IsEnabled="False">
                                     <Grid.ColumnDefinitions>
@@ -137,35 +142,40 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <StackPanel Grid.Column="0" Margin="0,0,15,0">
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                         <TextBlock Text="Motivo (Opcional para suspensiones o bajas):" 
                                                    FontSize="11" Foreground="#666" Margin="0,0,0,4"/>
                                         <TextBox x:Name="txtMotivo" Style="{StaticResource ModernTextBox}"/>
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
-                                        <Button Content="Cambiar de Horario" Style="{StaticResource BotonRedondeado}"
-                                                Background="#2196F3" Foreground="White" FontWeight="Bold" Padding="10,8"
-                                                Margin="0,0,6,0" Click="BtnAbrirModalCambio_Click"/>
+                                        <Button Content="📋 Cédula" Style="{StaticResource BotonRedondeado}"
+                                                Background="#E0E7FF" Foreground="#3730A3" FontWeight="Bold" Padding="9,8"
+                                                Margin="0,0,5,0" Click="BtnCopiarCedulaAlumno_Click" ToolTip="Copiar cédula al portapapeles"/>
 
-                                        <Button Content="Cambiar de Curso" Style="{StaticResource BotonRedondeado}"
-                                                Background="#7C3AED" Foreground="White" FontWeight="Bold" Padding="10,8"
-                                                Margin="0,0,6,0" Click="BtnAbrirModalCambioCurso_Click"/>
+                                        <Button Content="✏️ Editar" Style="{StaticResource BotonRedondeado}"
+                                                Background="#0284C7" Foreground="White" FontWeight="Bold" Padding="9,8"
+                                                Margin="0,0,5,0" Click="BtnAbrirModalEditarAlumno_Click" ToolTip="Editar nombre, teléfono o correo del alumno"/>
 
-                                        <Button Content="Suspender (Temporal)" Style="{StaticResource BotonRedondeado}"
-                                                Background="#FF9800" Foreground="White" FontWeight="Bold" Padding="10,8"
-                                                Margin="0,0,6,0" Click="BtnSuspender_Click"/>
+                                        <Button Content="Cambiar Horario" Style="{StaticResource BotonRedondeado}"
+                                                Background="#2196F3" Foreground="White" FontWeight="Bold" Padding="9,8"
+                                                Margin="0,0,5,0" Click="BtnAbrirModalCambio_Click"/>
 
-                                        <Button Content="Desertor (Cancelar)" Style="{StaticResource BotonRedondeado}"
-                                                Background="#F44336" Foreground="White" FontWeight="Bold" Padding="10,8"
-                                                Margin="0,0,6,0" Click="BtnCancelar_Click"/>
+                                        <Button Content="Cambiar Curso" Style="{StaticResource BotonRedondeado}"
+                                                Background="#7C3AED" Foreground="White" FontWeight="Bold" Padding="9,8"
+                                                Margin="0,0,5,0" Click="BtnAbrirModalCambioCurso_Click"/>
 
-                                        <Button Content="Reactivar Alumno" Style="{StaticResource BotonRedondeado}"
-                                                Background="#4CAF50" Foreground="White" FontWeight="Bold" Padding="10,8"
+                                        <Button Content="Suspender" Style="{StaticResource BotonRedondeado}"
+                                                Background="#FF9800" Foreground="White" FontWeight="Bold" Padding="9,8"
+                                                Margin="0,0,5,0" Click="BtnSuspender_Click"/>
+
+                                        <Button Content="Desertor" Style="{StaticResource BotonRedondeado}"
+                                                Background="#F44336" Foreground="White" FontWeight="Bold" Padding="9,8"
+                                                Margin="0,0,5,0" Click="BtnCancelar_Click"/>
+
+                                        <Button Content="Reactivar" Style="{StaticResource BotonRedondeado}"
+                                                Background="#4CAF50" Foreground="White" FontWeight="Bold" Padding="9,8"
                                                 Click="BtnReactivar_Click"/>
-                                        <Button Content="📋 Copiar Cédula" Style="{StaticResource BotonRedondeado}"
-        Background="#E0E7FF" Foreground="#3730A3" FontWeight="Bold" Padding="10,8"
-        Margin="5,0,6,0" Click="BtnCopiarCedulaAlumno_Click" ToolTip="Copia la cédula al portapapeles"/>
                                     </StackPanel>
                                 </Grid>
                             </Grid>
@@ -173,20 +183,23 @@
                     </Grid>
                 </TabItem>
 
-                <!-- PESTAÑA 2: REGISTRAR NUEVO ALUMNO CON VALIDACIÓN ESTRICTA -->
+                <!-- PESTAÑA 2: REGISTRAR NUEVO ALUMNO CON VALIDACIÓN DE TECLADO Y PEGADO -->
                 <TabItem Header="Registrar Nuevo Alumno" Padding="15,8" FontWeight="SemiBold">
-                    <Border Padding="30" MaxWidth="520" HorizontalAlignment="Center">
+                    <Border Padding="30" MaxWidth="540" HorizontalAlignment="Center">
                         <StackPanel>
                             <TextBlock Text="Registrar e Inscribir Alumno" FontSize="18" FontWeight="Bold" Margin="0,0,0,15" Foreground="#1976D2"/>
 
                             <!-- CÉDULA: SOLO NÚMEROS -->
                             <TextBlock Text="Cédula (Solo números, entre 6 y 10 dígitos)" FontSize="12" FontWeight="SemiBold" Foreground="#444"/>
                             <TextBox x:Name="txtCedula" Style="{StaticResource ModernTextBox}" MaxLength="10" 
-                                     PreviewTextInput="ValidarSoloNumeros_PreviewTextInput" Margin="0,2,0,10"/>
+                                     PreviewTextInput="ValidarSoloNumeros_PreviewTextInput" 
+                                     DataObject.Pasting="PegarSoloNumeros_Pasting" Margin="0,2,0,10"/>
 
-                            <!-- NOMBRE COMPLETO -->
+                            <!-- NOMBRE COMPLETO: SOLO LETRAS -->
                             <TextBlock Text="Nombre Completo" FontSize="12" FontWeight="SemiBold" Foreground="#444"/>
-                            <TextBox x:Name="txtNombre" Style="{StaticResource ModernTextBox}" Margin="0,2,0,10" PreviewTextInput="ValidarSoloLetras_PreviewTextInput"/>
+                            <TextBox x:Name="txtNombre" Style="{StaticResource ModernTextBox}" Margin="0,2,0,10" 
+                                     PreviewTextInput="ValidarSoloLetras_PreviewTextInput"
+                                     DataObject.Pasting="PegarSoloLetras_Pasting"/>
 
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
@@ -194,13 +207,14 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,5,0">
-                                    <!-- TELÉFONO: SOLO NÚMEROS -->
-                                    <TextBlock Text="Teléfono (11 dígitos, ej. 04121234567)" FontSize="12" FontWeight="SemiBold" Foreground="#444"/>
-                                    <TextBox x:Name="txtTelefono" Style="{StaticResource ModernTextBox}" MaxLength="11" 
-                                             PreviewTextInput="ValidarSoloNumeros_PreviewTextInput" Margin="0,2,0,0"/>
+                                    <!-- TELÉFONO: EMPIEZA EN 0 POR DEFECTO, SOLO NÚMEROS -->
+                                    <TextBlock Text="Teléfono (11 dígitos empezando en 0)" FontSize="12" FontWeight="SemiBold" Foreground="#444"/>
+                                    <TextBox x:Name="txtTelefono" Text="0" Style="{StaticResource ModernTextBox}" MaxLength="11" 
+                                             PreviewTextInput="ValidarSoloNumeros_PreviewTextInput"
+                                             DataObject.Pasting="PegarSoloNumeros_Pasting" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="5,0,0,0">
-                                    <!-- CORREO -->
+                                    <!-- CORREO: VALIDACIÓN DE @ Y DOMINIO -->
                                     <TextBlock Text="Correo Electrónico (Opcional)" FontSize="12" FontWeight="SemiBold" Foreground="#444"/>
                                     <TextBox x:Name="txtEmail" Style="{StaticResource ModernTextBox}" Margin="0,2,0,0"/>
                                 </StackPanel>
@@ -213,8 +227,9 @@
                             <TextBlock Text="2. Seleccione el Horario / Cohorte" FontSize="12" FontWeight="SemiBold" Foreground="#1976D2" Margin="0,0,0,4"/>
                             <ComboBox x:Name="cmbNuevoGrupo" Style="{StaticResource ModernComboBox}" DisplayMemberPath="Display" SelectedValuePath="Id" IsEnabled="False" SelectionChanged="CmbNuevoGrupo_SelectionChanged" Margin="0,0,0,10"/>
 
-                            <Border x:Name="pnlInfoCurso" Background="#E0F2FE" BorderBrush="#0284C7" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,20" Visibility="Collapsed">
-                                <TextBlock x:Name="txtInfoCurso" Text="Duración: ... | Precio Clase: ... | Inicio: ..." FontSize="12" Foreground="#0369A1" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <!-- FICHA INFORMATIVA DEL GRUPO ESPECÍFICO -->
+                            <Border x:Name="pnlInfoCurso" Background="#E0F2FE" BorderBrush="#0284C7" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,20" Visibility="Collapsed">
+                                <TextBlock x:Name="txtInfoCurso" Text="Información del grupo..." FontSize="12" Foreground="#0369A1" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="18"/>
                             </Border>
 
                             <Button Content="Finalizar Inscripción" Style="{StaticResource BotonRedondeado}"
@@ -224,6 +239,40 @@
                     </Border>
                 </TabItem>
             </TabControl>
+        </Grid>
+
+        <!-- MODAL DE EDICIÓN DE ESTUDIANTE -->
+        <Grid x:Name="modalEditarEstudiante" Visibility="Collapsed" Background="#80000000">
+            <Border Background="White" CornerRadius="10" Padding="25" Width="460" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" Opacity="0.25" ShadowDepth="2"/>
+                </Border.Effect>
+                <StackPanel>
+                    <TextBlock Text="Editar Información del Alumno" FontSize="18" FontWeight="Bold" Foreground="#0284C7" Margin="0,0,0,5"/>
+                    <TextBlock Text="Modifique los datos de contacto del estudiante. La cédula no es editable." Foreground="#666" FontSize="11" Margin="0,0,0,15"/>
+
+                    <TextBlock Text="Cédula (Solo lectura)" FontSize="11" FontWeight="SemiBold" Foreground="#666"/>
+                    <TextBox x:Name="txtEditCedula" IsReadOnly="True" Background="#F3F4F6" Style="{StaticResource ModernTextBox}" Margin="0,2,0,10"/>
+
+                    <TextBlock Text="Nombre Completo" FontSize="11" FontWeight="SemiBold" Foreground="#333"/>
+                    <TextBox x:Name="txtEditNombre" Style="{StaticResource ModernTextBox}" 
+                             PreviewTextInput="ValidarSoloLetras_PreviewTextInput"
+                             DataObject.Pasting="PegarSoloLetras_Pasting" Margin="0,2,0,10"/>
+
+                    <TextBlock Text="Teléfono (11 dígitos empezando en 0)" FontSize="11" FontWeight="SemiBold" Foreground="#333"/>
+                    <TextBox x:Name="txtEditTelefono" MaxLength="11" Style="{StaticResource ModernTextBox}" 
+                             PreviewTextInput="ValidarSoloNumeros_PreviewTextInput"
+                             DataObject.Pasting="PegarSoloNumeros_Pasting" Margin="0,2,0,10"/>
+
+                    <TextBlock Text="Correo Electrónico" FontSize="11" FontWeight="SemiBold" Foreground="#333"/>
+                    <TextBox x:Name="txtEditEmail" Style="{StaticResource ModernTextBox}" Margin="0,2,0,20"/>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancelar" Background="Transparent" Foreground="#666" BorderThickness="0" Padding="15,8" Cursor="Hand" Click="BtnCerrarModalEditar_Click"/>
+                        <Button Content="Guardar Cambios" Style="{StaticResource BotonRedondeado}" Background="#0284C7" Foreground="White" FontWeight="Bold" Padding="15,8" Margin="10,0,0,0" Click="BtnGuardarEdicionAlumno_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- MODAL 1: CAMBIO DE HORARIO (MISMO CURSO) -->
@@ -269,7 +318,6 @@
                         <TextBlock Text="Cambio de Carrera / Curso" FontSize="18" FontWeight="Bold" Foreground="#7C3AED" Margin="0,0,0,5"/>
                         <TextBlock Text="Traslada al estudiante a otra especialidad reconociendo las clases pagadas 1 a 1." Foreground="#666" FontSize="11" Margin="0,0,0,12"/>
 
-                        <!-- ALERTA VISUAL DE DEUDA PREVIA (BLOQUEO ESTRICTO) -->
                         <Border x:Name="bdrAlertaDeuda" Background="#FEF2F2" BorderBrush="#EF4444" BorderThickness="1.5" CornerRadius="6" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock x:Name="txtAlertaDeudaTitulo" Text="⛔ TRASLADO BLOQUEADO: El estudiante tiene deuda por clases vistas" FontWeight="Bold" Foreground="#B91C1C" FontSize="12"/>
@@ -277,7 +325,7 @@
                                 <TextBlock Text="* Es obligatorio que el estudiante pague las clases vistas en caja antes de solicitar el cambio de carrera." FontSize="11" FontWeight="Bold" Foreground="#991B1B" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
-                        <!-- FICHA RESUMEN DEL ALUMNO -->
+
                         <Border Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock x:Name="txtCursoModalAlumno" Text="Estudiante: ..." FontWeight="Bold" FontSize="13" Foreground="#333"/>
@@ -286,22 +334,18 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- SELECCIÓN DE NUEVA CARRERA -->
                         <TextBlock Text="1. Seleccione la Nueva Carrera:" FontSize="11" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
                         <ComboBox x:Name="cmbCursoModalNuevoCurso" Style="{StaticResource ModernComboBox}" DisplayMemberPath="Nombre" SelectedValuePath="Codigo" SelectionChanged="CmbCursoModalNuevoCurso_SelectionChanged" Margin="0,0,0,10"/>
 
                         <TextBlock Text="2. Seleccione el Horario de la Nueva Carrera:" FontSize="11" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
                         <ComboBox x:Name="cmbCursoModalNuevoGrupo" Style="{StaticResource ModernComboBox}" DisplayMemberPath="Display" SelectedValuePath="Id" IsEnabled="False" SelectionChanged="CmbCursoModalNuevoGrupo_SelectionChanged" Margin="0,0,0,12"/>
 
-                        <!-- CONDICIONES DE TRASLADO POR CLASES -->
                         <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Text="Condiciones del Traslado por Clases:" FontWeight="Bold" FontSize="11" Foreground="#334155" Margin="0,0,0,6"/>
-
                                 <TextBlock x:Name="txtInfoClasesReconocidas" Text="• Se acreditarán 0 clases exactamente en la nueva carrera." FontSize="11" FontWeight="SemiBold" Foreground="#1E40AF" Margin="0,0,0,4"/>
                                 <TextBlock Text="• Matrícula / Inscripción: Exonerada al 100% (No debe pagar inscripción de nuevo)." FontSize="11" Foreground="#059669" FontWeight="SemiBold" Margin="0,0,0,8"/>
 
-                                <!-- CASILLA SI EL CURSO DESTINO ES MÁS CARO -->
                                 <StackPanel x:Name="pnlDiferenciaPrecio" Visibility="Collapsed">
                                     <CheckBox x:Name="chkCobrarDiferencia" Content="Cobrar diferencia de costo por clase (Ajuste de precio)" FontWeight="SemiBold" FontSize="11" Foreground="#92400E" Checked="ChkCobrarDiferencia_Changed" Unchecked="ChkCobrarDiferencia_Changed"/>
                                     <TextBlock x:Name="txtInfoDiferencia" Text="Diferencia total a cobrar: 0.00 $" FontSize="11" Foreground="#B45309" Margin="20,2,0,0"/>
@@ -312,7 +356,6 @@
                         <TextBlock Text="Motivo del cambio de carrera (Obligatorio para auditoría):" FontSize="11" FontWeight="SemiBold" Foreground="#333" Margin="0,0,0,3"/>
                         <TextBox x:Name="txtCursoModalMotivo" Style="{StaticResource ModernTextBox}" Margin="0,0,0,12"/>
 
-                        <!-- SECCIÓN AUTORIZACIÓN ADMIN (SI ES CAJERO) -->
                         <Border x:Name="bdrAutorizacionAdmin" Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,15" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock Text="🔒 Requiere Autorización de Administrador" FontWeight="Bold" FontSize="11" Foreground="#92400E" Margin="0,0,0,6"/>

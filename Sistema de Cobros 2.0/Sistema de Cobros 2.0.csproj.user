@@ -25,6 +25,9 @@
     <Compile Update="CursosWindow.xaml.cs">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Update="EditarPagoWindow.xaml.cs">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Update="EstudiantesWindow.xaml.cs">
       <SubType>Code</SubType>
     </Compile>

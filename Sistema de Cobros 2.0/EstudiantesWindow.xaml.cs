@@ -10,15 +10,15 @@ using Entidades;
 
 namespace Sistema_de_Cobros_2._0
 {
-    // ========================================================
-    // MODELO AUXILIAR PARA COMBOS DE GRUPOS (SOLUCIÓN A LOS 5 ERRORES)
-    // ========================================================
     public class GrupoComboItem
     {
         public int Id { get; set; }
         public string Codigo { get; set; } = string.Empty;
         public string Nombre { get; set; } = string.Empty;
         public DateTime FechaInicio { get; set; }
+        public decimal PrecioInscripcion { get; set; }
+        public decimal PrecioMensualidad { get; set; }
+        public string Estado { get; set; } = string.Empty;
         public string Display => $"[{Codigo}] {Nombre} (Inicia: {FechaInicio:dd/MM/yyyy})";
     }
 
@@ -48,94 +48,202 @@ namespace Sistema_de_Cobros_2._0
         }
 
         // ========================================================
-        // INTERCEPTORES DE TECLADO (VALIDACIÓN ESTRICTA EN VIVO)
+        // INTERCEPTORES DE TECLADO Y LIMPIEZA AL PEGAR DEL PORTAPAPELES
         // ========================================================
 
-        // 1. Bloquea cualquier tecla que no sea un número del 0 al 9
         private void ValidarSoloNumeros_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             e.Handled = !Regex.IsMatch(e.Text, "^[0-9]+$");
         }
 
-        // 2. Bloquea caracteres que no sean letras o espacios
         private void ValidarSoloLetras_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             e.Handled = !Regex.IsMatch(e.Text, @"^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$");
         }
 
-        // Validaciones al presionar "Finalizar Inscripción"
-        private bool ValidarFormularioRegistro(out string cedula, out string nombre, out string telefono, out string email, out int grupoId)
+        private void PegarSoloNumeros_Pasting(object sender, DataObjectPastingEventArgs e)
         {
-            cedula = txtCedula.Text.Trim();
-            nombre = txtNombre.Text.Trim();
-            telefono = txtTelefono.Text.Trim();
-            email = txtEmail.Text.Trim();
-            grupoId = 0;
-
-            // Validación Cédula
-            if (string.IsNullOrWhiteSpace(cedula) || !Regex.IsMatch(cedula, "^[0-9]{6,10}$"))
+            if (e.DataObject.GetDataPresent(DataFormats.Text))
             {
-                AlertaWindow.MostrarAdvertencia("La cédula debe contener solo números y tener entre 6 y 10 dígitos.");
-                txtCedula.Focus();
-                return false;
-            }
-
-            // Validación Nombre
-            if (string.IsNullOrWhiteSpace(nombre) || nombre.Length < 3 || !Regex.IsMatch(nombre, @"^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$"))
-            {
-                AlertaWindow.MostrarAdvertencia("Ingrese un nombre completo válido (mínimo 3 letras, sin números ni símbolos).");
-                txtNombre.Focus();
-                return false;
-            }
-
-            // Validación Teléfono
-            if (string.IsNullOrWhiteSpace(telefono) || !Regex.IsMatch(telefono, "^[0-9]{10,11}$"))
-            {
-                AlertaWindow.MostrarAdvertencia("El teléfono debe contener solo números y tener 10 u 11 dígitos (Ej: 04121234567).");
-                txtTelefono.Focus();
-                return false;
-            }
-
-            // Validación Correo
-            if (!string.IsNullOrWhiteSpace(email))
-            {
-                if (!Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
-                {
-                    AlertaWindow.MostrarAdvertencia("El correo electrónico no tiene un formato válido (Ej: alumno@gmail.com).");
-                    txtEmail.Focus();
-                    return false;
-                }
+                string texto = (string)e.DataObject.GetData(DataFormats.Text);
+                string limpio = Regex.Replace(texto, "[^0-9]", ""); // Borra símbolos, puntos, comas y espacios
+                e.CancelCommand();
+                InsertarTextoLimpio(sender as TextBox, limpio);
             }
             else
             {
-                email = "noposee@gmail.com";
+                e.CancelCommand();
+            }
+        }
+
+        private void PegarSoloLetras_Pasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (e.DataObject.GetDataPresent(DataFormats.Text))
+            {
+                string texto = (string)e.DataObject.GetData(DataFormats.Text);
+                string limpio = Regex.Replace(texto, @"[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]", ""); // Borra números, puntos y símbolos
+                e.CancelCommand();
+                InsertarTextoLimpio(sender as TextBox, limpio);
+            }
+            else
+            {
+                e.CancelCommand();
+            }
+        }
+
+        private static void InsertarTextoLimpio(TextBox? tb, string textoLimpio)
+        {
+            if (tb == null || string.IsNullOrEmpty(textoLimpio)) return;
+            int pos = tb.SelectionStart;
+            string nuevo = tb.Text.Remove(pos, tb.SelectionLength).Insert(pos, textoLimpio);
+            if (tb.MaxLength > 0 && nuevo.Length > tb.MaxLength)
+                nuevo = nuevo.Substring(0, tb.MaxLength);
+            tb.Text = nuevo;
+            tb.CaretIndex = Math.Min(pos + textoLimpio.Length, tb.Text.Length);
+        }
+
+        // ========================================================
+        // VALIDACIÓN ESTRICTA DE CORREOS Y DATOS
+        // ========================================================
+
+        private bool ValidarCorreoElectronico(string emailInput, out string emailFinal)
+        {
+            emailFinal = emailInput.Trim();
+            if (string.IsNullOrWhiteSpace(emailFinal))
+            {
+                emailFinal = "noposee@gmail.com";
+                return true;
             }
 
-            // Selección de Horario
-            if (cmbNuevoCurso.SelectedValue == null || cmbNuevoGrupo.SelectedValue == null)
+            if (!Regex.IsMatch(emailFinal, @"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"))
             {
-                AlertaWindow.MostrarAdvertencia("Debe seleccionar una Carrera y un Horario/Cohorte.");
+                AlertaWindow.MostrarAdvertencia("El correo electrónico no es válido. Debe tener formato correcto (Ej: nombre@gmail.com).");
                 return false;
             }
 
-            grupoId = (int)cmbNuevoGrupo.SelectedValue;
+            // Detección inteligente de errores de tipeo en dominios comunes
+            string dominio = emailFinal.Split('@')[1].ToLower();
+            string[] erroresComunes = { "gmial.com", "gamil.com", "gmal.com", "gmai.com", "gmail.con", "gmail.co", "hotmal.com", "hotmai.com", "hotmil.com", "hotmail.con", "outlok.com", "yaho.com", "yahoo.con" };
+
+            if (erroresComunes.Contains(dominio))
+            {
+                AlertaWindow.MostrarAdvertencia($"El dominio '@{dominio}' parece estar mal escrito.\nVerifique si quiso escribir @gmail.com, @hotmail.com, etc.");
+                return false;
+            }
+
+            return true;
+        }
+
+        private bool ValidarCamposAlumno(string cedula, string nombre, string telefono, string emailInput, out string emailValidado, bool validarCedula = true)
+        {
+            emailValidado = "";
+
+            if (validarCedula && (string.IsNullOrWhiteSpace(cedula) || !Regex.IsMatch(cedula, "^[0-9]{6,10}$")))
+            {
+                AlertaWindow.MostrarAdvertencia("La cédula debe contener solo números y tener entre 6 y 10 dígitos.");
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(nombre) || nombre.Length < 3 || !Regex.IsMatch(nombre, @"^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$"))
+            {
+                AlertaWindow.MostrarAdvertencia("Ingrese un nombre completo válido (mínimo 3 letras, sin números ni símbolos).");
+                return false;
+            }
+
+            // Validación estricta: empieza con 0 y tiene 11 dígitos exactos
+            if (string.IsNullOrWhiteSpace(telefono) || !Regex.IsMatch(telefono, "^0[0-9]{10}$"))
+            {
+                AlertaWindow.MostrarAdvertencia("El número de teléfono debe comenzar por '0' y contener 11 dígitos exactos (Ej: 04121234567).");
+                return false;
+            }
+
+            if (!ValidarCorreoElectronico(emailInput, out emailValidado))
+                return false;
+
             return true;
         }
 
         // ========================================================
-        // REGISTRO DE ALUMNO CON REGLA MULTICURSO Y NO DUPLICIDAD
+        // EDICIÓN DE INFORMACIÓN DE ESTUDIANTES
+        // ========================================================
+
+        private void BtnAbrirModalEditarAlumno_Click(object sender, RoutedEventArgs e)
+        {
+            if (_seleccionada == null) return;
+
+            var est = _estudianteService.ObtenerPorCedula(_seleccionada.Cedula);
+            if (est == null)
+            {
+                AlertaWindow.MostrarError("No se encontró el expediente del estudiante.");
+                return;
+            }
+
+            txtEditCedula.Text = est.Cedula;
+            txtEditNombre.Text = est.NombreCompleto;
+            txtEditTelefono.Text = string.IsNullOrWhiteSpace(est.Telefono) ? "0" : est.Telefono;
+            txtEditEmail.Text = est.Email ?? "";
+
+            modalEditarEstudiante.Visibility = Visibility.Visible;
+        }
+
+        private void BtnCerrarModalEditar_Click(object sender, RoutedEventArgs e)
+        {
+            modalEditarEstudiante.Visibility = Visibility.Collapsed;
+        }
+
+        private void BtnGuardarEdicionAlumno_Click(object sender, RoutedEventArgs e)
+        {
+            string cedula = txtEditCedula.Text.Trim();
+            string nombre = txtEditNombre.Text.Trim();
+            string telefono = txtEditTelefono.Text.Trim();
+
+            if (!ValidarCamposAlumno(cedula, nombre, telefono, txtEditEmail.Text, out string emailValidado, validarCedula: false))
+                return;
+
+            try
+            {
+                var est = _estudianteService.ObtenerPorCedula(cedula);
+                if (est != null)
+                {
+                    est.NombreCompleto = nombre;
+                    est.Telefono = telefono;
+                    est.Email = emailValidado;
+
+                    _estudianteService.ActualizarEstudiante(est);
+                    AlertaWindow.MostrarExito("Información del estudiante actualizada correctamente.");
+                    modalEditarEstudiante.Visibility = Visibility.Collapsed;
+                    CargarInscripciones();
+                }
+            }
+            catch (Exception ex)
+            {
+                AlertaWindow.MostrarError($"Error al actualizar alumno: {ex.Message}");
+            }
+        }
+
+        // ========================================================
+        // REGISTRO DE NUEVO ALUMNO (CON FICHA DEL GRUPO ESPECÍFICO)
         // ========================================================
 
         private void BtnGuardar_Click(object sender, RoutedEventArgs e)
         {
-            if (!ValidarFormularioRegistro(out string cedula, out string nombre, out string telefono, out string email, out int grupoId))
+            string cedula = txtCedula.Text.Trim();
+            string nombre = txtNombre.Text.Trim();
+            string telefono = txtTelefono.Text.Trim();
+
+            if (!ValidarCamposAlumno(cedula, nombre, telefono, txtEmail.Text, out string emailValidado))
                 return;
 
+            if (cmbNuevoCurso.SelectedValue == null || cmbNuevoGrupo.SelectedValue == null)
+            {
+                AlertaWindow.MostrarAdvertencia("Debe seleccionar una Carrera y un Horario/Cohorte.");
+                return;
+            }
+
+            int grupoId = (int)cmbNuevoGrupo.SelectedValue;
             string cursoCodigo = (cmbNuevoCurso.SelectedValue as string) ?? "";
 
-            // VALIDAR SI YA ESTÁ INSCRITO EN ESTE MISMO CURSO
             var historial = _inscripcionService.ValidarHistorialInscripcion(cedula, cursoCodigo);
-
             if (historial.Existe)
             {
                 if (historial.EstaActiva)
@@ -156,14 +264,14 @@ namespace Sistema_de_Cobros_2._0
 
             try
             {
-                _estudianteService.CrearEstudiante(cedula, nombre, telefono, email, null);
+                _estudianteService.CrearEstudiante(cedula, nombre, telefono, emailValidado, null);
                 _inscripcionService.RegistrarInscripcion(cedula, grupoId, "Inscripción en sistema");
 
-                AlertaWindow.MostrarExito($"Estudiante '{nombre}' inscrito exitosamente en {cmbNuevoCurso.Text}.");
+                AlertaWindow.MostrarExito($"Estudiante '{nombre}' inscrito exitosamente.");
 
                 txtCedula.Clear();
                 txtNombre.Clear();
-                txtTelefono.Clear();
+                txtTelefono.Text = "0"; // Reinicia con el 0 por defecto
                 txtEmail.Clear();
                 cmbNuevoCurso.SelectedIndex = -1;
                 CargarInscripciones();
@@ -173,10 +281,6 @@ namespace Sistema_de_Cobros_2._0
                 AlertaWindow.MostrarError($"Error al inscribir: {ex.Message}");
             }
         }
-
-        // ========================================================
-        // CARGA EN CASCADA
-        // ========================================================
 
         private void CargarCursosEnCascada()
         {
@@ -199,15 +303,23 @@ namespace Sistema_de_Cobros_2._0
                         Id = g.Id,
                         Codigo = g.Codigo,
                         Nombre = string.IsNullOrWhiteSpace(g.Nombre) ? "Sin Horario" : g.Nombre,
-                        FechaInicio = g.FechaInicio
+                        FechaInicio = g.FechaInicio,
+                        PrecioInscripcion = g.PrecioInscripcion ?? cursoSeleccionado.PrecioInscripcion,
+                        PrecioMensualidad = g.PrecioMensualidad ?? cursoSeleccionado.PrecioMensualidad,
+                        Estado = g.Estado
                     }).ToList();
 
                 cmbNuevoGrupo.ItemsSource = grupos;
                 cmbNuevoGrupo.IsEnabled = grupos.Count > 0;
-                if (grupos.Count > 0) cmbNuevoGrupo.SelectedIndex = 0;
 
-                pnlInfoCurso.Visibility = Visibility.Visible;
-                txtInfoCurso.Text = $"Curso: {cursoSeleccionado.Nombre} • Duración: {cursoSeleccionado.DuracionSemanas / 4} meses ({cursoSeleccionado.DuracionSemanas} clases) • Precio clase: {cursoSeleccionado.PrecioMensualidad:N2} $ • Matrícula: {cursoSeleccionado.PrecioInscripcion:N2} $";
+                if (grupos.Count > 0)
+                {
+                    cmbNuevoGrupo.SelectedIndex = 0; // Esto dispara automáticamente CmbNuevoGrupo_SelectionChanged
+                }
+                else
+                {
+                    pnlInfoCurso.Visibility = Visibility.Collapsed;
+                }
             }
             else
             {
@@ -217,7 +329,25 @@ namespace Sistema_de_Cobros_2._0
             }
         }
 
-        private void CmbNuevoGrupo_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
+        private void CmbNuevoGrupo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (cmbNuevoGrupo.SelectedItem is GrupoComboItem grupo && cmbNuevoCurso.SelectedItem is Curso curso)
+            {
+                pnlInfoCurso.Visibility = Visibility.Visible;
+                txtInfoCurso.Text = $"Grupo: [{grupo.Codigo}] ({grupo.Estado}) • Horario: {grupo.Nombre}\n" +
+                                    $"Duración: {curso.DuracionSemanas / 4} meses ({curso.DuracionSemanas} clases) • " +
+                                    $"Precio Clase Grupo: {grupo.PrecioMensualidad:N2} $ • Matrícula Grupo: {grupo.PrecioInscripcion:N2} $ • " +
+                                    $"Inicia: {grupo.FechaInicio:dd/MM/yyyy}";
+            }
+            else
+            {
+                pnlInfoCurso.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        // ========================================================
+        // TABLA DE INSCRIPCIONES Y NUMERACIÓN AL FILTRAR
+        // ========================================================
 
         private void CargarInscripciones()
         {
@@ -228,17 +358,16 @@ namespace Sistema_de_Cobros_2._0
                 string estado = (cmbFiltroEstado?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Todos";
                 var lista = _inscripcionService.ObtenerTodasLasInscripciones(filtro, estado);
 
-                // Regla 7: Numeración solo cuando hay un filtro/búsqueda activo
+                // Regla: Numeración correlativa visible solamente al filtrar por código/búsqueda
                 if (!string.IsNullOrWhiteSpace(filtro))
                 {
+                    colNumeroFila.Visibility = Visibility.Visible;
                     int n = 1;
-                    foreach (var item in lista)
-                    {
-                        item.NumeroFila = n++;
-                    }
+                    foreach (var item in lista) item.NumeroFila = n++;
                 }
                 else
                 {
+                    colNumeroFila.Visibility = Visibility.Collapsed;
                     foreach (var item in lista) item.NumeroFila = 0;
                 }
 
@@ -263,8 +392,24 @@ namespace Sistema_de_Cobros_2._0
             {
                 _seleccionada = null;
                 panelAcciones.IsEnabled = false;
-                txtAlumnoSeleccionado.Text = "Seleccione un estudiante de la tabla superior para gestionar su estado o cambiarlo de curso.";
+                txtAlumnoSeleccionado.Text = "Seleccione un estudiante de la tabla superior para editar sus datos, gestionar su estado o cambiarlo de curso.";
                 txtMotivo.Clear();
+            }
+        }
+
+        private void BtnCopiarCedulaAlumno_Click(object sender, RoutedEventArgs e)
+        {
+            if (_seleccionada != null)
+            {
+                try
+                {
+                    Clipboard.SetDataObject(_seleccionada.Cedula, true);
+                    AlertaWindow.MostrarExito($"Cédula {_seleccionada.Cedula} copiada al portapapeles.");
+                }
+                catch (Exception ex)
+                {
+                    AlertaWindow.MostrarError($"Error al copiar: {ex.Message}");
+                }
             }
         }
 
@@ -338,7 +483,8 @@ namespace Sistema_de_Cobros_2._0
             if (_seleccionada == null) return;
 
             _cursoOrigenActual = _cursosActivos.FirstOrDefault(c => c.Codigo == _seleccionada.CursoCodigo);
-            _precioClaseOrigen = _cursoOrigenActual?.PrecioMensualidad ?? 14m;
+            var grupoActual = _grupoService.ObtenerPorCurso(_seleccionada.CursoCodigo).FirstOrDefault(g => g.Id == _seleccionada.GrupoId);
+            _precioClaseOrigen = grupoActual?.PrecioMensualidad ?? _cursoOrigenActual?.PrecioMensualidad ?? 14m;
 
             var balance = _inscripcionService.ObtenerBalanceEstudianteEnCurso(_seleccionada.InscripcionId, _seleccionada.GrupoId, _precioClaseOrigen);
             _deudaActualOrigen = balance.DeudaUSD;
@@ -348,7 +494,6 @@ namespace Sistema_de_Cobros_2._0
             txtCursoModalOrigen.Text = $"Curso que abandona: {_seleccionada.CursoNombre} (Grupo: [{_seleccionada.GrupoCodigo}])";
             txtCursoModalClases.Text = $"Clases pagadas en este curso: {_clasesPagadasOrigen} clases ({balance.TotalPagadoClasesUSD:N2} $)";
 
-            // BLOQUEO ESTRICTO: Si debe clases vistas, se alerta en rojo
             if (_deudaActualOrigen > 0)
             {
                 bdrAlertaDeuda.Visibility = Visibility.Visible;
@@ -378,7 +523,6 @@ namespace Sistema_de_Cobros_2._0
         {
             if (_seleccionada == null) return;
 
-            // REGLA ESTRICTA: NO SE PERMITE TRASLADAR SI DEBE CLASES VISTAS
             if (_deudaActualOrigen > 0)
             {
                 AlertaWindow.MostrarError(
@@ -407,7 +551,7 @@ namespace Sistema_de_Cobros_2._0
                 string passAdmin = txtAdminPass.Password;
 
                 if (!_usuarioService.ValidarCredenciales(userAdmin, passAdmin, out var usuarioAdmin) ||
-                    (usuarioAdmin!.Rol != "Admin" && usuarioAdmin.Rol != "Programador"))
+     (usuarioAdmin!.Rol != "Admin" && usuarioAdmin.Rol != "Programador" && usuarioAdmin.Rol != "SuperAdmin"))
                 {
                     AlertaWindow.MostrarError("Autorización rechazada: Credenciales de Administrador incorrectas.");
                     return;
@@ -452,7 +596,8 @@ namespace Sistema_de_Cobros_2._0
                         Id = g.Id,
                         Codigo = g.Codigo,
                         Nombre = string.IsNullOrWhiteSpace(g.Nombre) ? "Sin Horario" : g.Nombre,
-                        FechaInicio = g.FechaInicio
+                        FechaInicio = g.FechaInicio,
+                        PrecioMensualidad = g.PrecioMensualidad ?? cursoNuevo.PrecioMensualidad
                     }).ToList();
 
                 cmbCursoModalNuevoGrupo.ItemsSource = grupos;
@@ -493,19 +638,8 @@ namespace Sistema_de_Cobros_2._0
 
         private void BtnCerrarModalCambioCurso_Click(object sender, RoutedEventArgs e) => modalCambioCurso.Visibility = Visibility.Collapsed;
 
-        
-
-        private void BtnCopiarCedulaAlumno_Click(object sender, RoutedEventArgs e)
-        {
-            if (_seleccionada != null)
-            {
-                Clipboard.SetDataObject(_seleccionada.Cedula, true);
-                AlertaWindow.MostrarExito($"Cédula {_seleccionada.Cedula} copiada al portapapeles.");
-            }
-        }
-
         // ========================================================
-        // GESTIÓN DE ESTADOS (DESERTORES / SUSPENSIONES)
+        // GESTIÓN DE ESTADOS
         // ========================================================
 
         private void AplicarCambioEstado(string nuevoEstado, string accionNombre)
@@ -526,24 +660,7 @@ namespace Sistema_de_Cobros_2._0
                 AlertaWindow.MostrarError(ex.Message);
             }
         }
-        private void MenuCopiarCedula_Click(object sender, RoutedEventArgs e)
-        {
-            if (dgInscripciones.SelectedItem is InscripcionInfo p)
-                CopiarAlPortapapeles(p.Cedula, "Cédula");
-        }
-        private void CopiarAlPortapapeles(string texto, string tipoDato)
-        {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(texto)) return;
-                Clipboard.SetDataObject(texto, true);
-                AlertaWindow.MostrarExito($"¡{tipoDato} copiado al portapapeles!\n({texto})\nYa puede pegarlo con Ctrl+V.");
-            }
-            catch (Exception ex)
-            {
-                AlertaWindow.MostrarError($"No se pudo copiar al portapapeles: {ex.Message}");
-            }
-        }
+
         private void BtnSuspender_Click(object sender, RoutedEventArgs e) => AplicarCambioEstado("Suspendida", "Suspensión");
         private void BtnCancelar_Click(object sender, RoutedEventArgs e) => AplicarCambioEstado("Cancelada", "Cancelación por Deserción");
         private void BtnReactivar_Click(object sender, RoutedEventArgs e) => AplicarCambioEstado("Activa", "Reactivación");
