@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -35,9 +36,20 @@ namespace Sistema_de_Cobros_2._0
         private readonly TasaCambioService _tasaService;
         private readonly InscripcionService _inscripcionService;
         private readonly MovimientoCajaService _movimientoService;
+        private readonly MorosidadService _morosidadService;
 
         private Dictionary<string, decimal> _tasas = new Dictionary<string, decimal>();
         private ObservableCollection<DetallePagoUI> _listaDetalles = new ObservableCollection<DetallePagoUI>();
+        private Pago? _pagoSeleccionadoHistorial;
+
+        private EstudiantesWindow? _estudiantesWin;
+        private MorosidadWindow? _morosidadWin;
+        private CalendarioWindow? _calendarioWin;
+        private CursosWindow? _cursosWin;
+        private FlujoCajaWindow? _flujoCajaWin;
+        private AuditoriaWindow? _auditoriaWin;
+        private GestionUsuariosWindow? _usuariosWin;
+        private MantenimientoWindow? _mantenimientoWin;
 
         public MainWindow()
         {
@@ -48,6 +60,7 @@ namespace Sistema_de_Cobros_2._0
             _tasaService = new TasaCambioService();
             _inscripcionService = new InscripcionService();
             _movimientoService = new MovimientoCajaService();
+            _morosidadService = new MorosidadService();
 
             dgDetalles.ItemsSource = _listaDetalles;
 
@@ -60,7 +73,6 @@ namespace Sistema_de_Cobros_2._0
                 if (FindName("btnGestionUsuarios") is Button btnUsr) btnUsr.Visibility = Visibility.Visible;
                 if (FindName("btnAuditoria") is Button btnAud) btnAud.Visibility = Visibility.Visible;
                 if (FindName("btnMantenimiento") is Button btnMto) btnMto.Visibility = Visibility.Visible;
-                if (FindName("btnEditarPagoBarra") is Button btnEdit) btnEdit.Visibility = Visibility.Visible;
             }
 
             // Solo Programador ve Licencia (SuperAdmin NO entra aquí)
@@ -70,9 +82,9 @@ namespace Sistema_de_Cobros_2._0
             }
 
             // Solo SuperAdmin ve/usa Editar Pago
-            if (FindName("btnEditarPago") is Button btnEditPago)
+            if (FindName("btnEditarPagoBarra") is Button btnEdit)
             {
-                btnEditPago.Visibility = rolActual == "SuperAdmin" ? Visibility.Visible : Visibility.Collapsed;
+                btnEdit.Visibility = rolActual == "SuperAdmin" ? Visibility.Visible : Visibility.Collapsed;
             }
 
             // CARGA ASÍNCRONA: No bloquea la interfaz de Windows
@@ -94,13 +106,13 @@ namespace Sistema_de_Cobros_2._0
                 // 2. Cargar lista de estudiantes en segundo plano (Limpieza preventiva para evitar el error)
                 var estudiantes = await Task.Run(() => _inscripcionService.ObtenerInscripcionesActivas());
                 cmbEstudiante.ItemsSource = null;
-                cmbEstudiante.Items.Clear(); // Garantiza que la colección esté 100% vacía
+                cmbEstudiante.Items.Clear();
                 cmbEstudiante.ItemsSource = estudiantes;
 
                 // 3. Cargar historial de pagos en segundo plano
                 var pagos = await Task.Run(() => _pagoService.ObtenerPagos(100, ""));
                 dgHistorial.ItemsSource = null;
-                dgHistorial.Items.Clear(); // Garantiza que la colección esté 100% vacía
+                dgHistorial.Items.Clear();
                 dgHistorial.ItemsSource = pagos;
             }
             catch (Exception ex)
@@ -140,12 +152,12 @@ namespace Sistema_de_Cobros_2._0
             {
                 // Indica que está trabajando con la tasa anterior y requiere actualización
                 txtTasaDia.Text = $"Tasa $: {_tasas["BCV"]:N2} Bs (Tasa Anterior)";
-                txtTasaDia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9800")); // Naranja
+                txtTasaDia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9800"));
             }
             else
             {
                 txtTasaDia.Text = $"Tasa $: {_tasas["BCV"]:N2} Bs";
-                txtTasaDia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1976D2")); // Azul oficial
+                txtTasaDia.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1976D2"));
             }
         }
 
@@ -153,7 +165,6 @@ namespace Sistema_de_Cobros_2._0
         {
             bool yaConfiguradaHoy = _tasaService.EsTasaDeHoyConfigurada();
 
-            // Si ya se fijó la tasa de hoy, pide confirmación antes de alterarla
             if (yaConfiguradaHoy)
             {
                 if (!AlertaWindow.SolicitarConfirmacion(
@@ -164,9 +175,9 @@ namespace Sistema_de_Cobros_2._0
                 }
             }
 
-            // Permite abrir y configurar la tasa
             new ConfigurarTasaWindow { Owner = this }.ShowDialog();
             ActualizarVistaTasa();
+            RefrescarMorosidadSiEstaAbierta();
         }
 
         // --- GESTIÓN DE LA CAJA DIARIA ---
@@ -214,22 +225,19 @@ namespace Sistema_de_Cobros_2._0
             dgHistorial.ItemsSource = _pagoService.ObtenerPagos(100, busqueda);
         }
 
-        // 1. Click en el botón Buscar
         private void BtnBuscarPago_Click(object sender, RoutedEventArgs e)
         {
             ActualizarHistorial();
         }
 
-        // 2. Opcional: También busca si el usuario presiona Enter dentro de la caja de texto
-        private void TxtBuscarPago_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        private void TxtBuscarPago_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == System.Windows.Input.Key.Enter)
+            if (e.Key == Key.Enter)
             {
                 ActualizarHistorial();
             }
         }
 
-        // 3. Botón para limpiar y recargar los pagos recientes
         private void BtnLimpiarBuscarPago_Click(object sender, RoutedEventArgs e)
         {
             txtBuscarPago.Text = string.Empty;
@@ -264,7 +272,13 @@ namespace Sistema_de_Cobros_2._0
                 return;
             }
             _flujoCajaWin = new FlujoCajaWindow();
-            _flujoCajaWin.Closed += (s, args) => ValidarEstadoCaja();
+            _flujoCajaWin.Closed += async (s, args) =>
+            {
+                ValidarEstadoCaja();
+                ActualizarHistorial();
+                RefrescarMorosidadSiEstaAbierta();
+                await ActualizarAvisoClasesEstudianteAsync();
+            };
             _flujoCajaWin.Show();
         }
 
@@ -284,20 +298,17 @@ namespace Sistema_de_Cobros_2._0
             decimal sumaConvertida = 0m;
             foreach (var detalle in _listaDetalles)
             {
-                // Todos los pagos se suman convertidos a la moneda BASE de presentación (BS)
                 sumaConvertida += ConvertirMoneda(detalle.Monto, detalle.MonedaBD, "BS");
             }
             txtSumaTotal.Text = $"{sumaConvertida:N2} BS";
         }
 
-        // AUTO-SELECCIONAR MONEDA SEGÚN MÉTODO DE PAGO
         private void CmbMetodoPago_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (cmbMonedaDetalle == null || cmbMetodoPago.SelectedItem == null) return;
 
             var seleccionado = ((ComboBoxItem)cmbMetodoPago.SelectedItem).Content.ToString();
 
-            // Si es Divisas (Físico) o Zelle lo forzamos a "$"
             if (seleccionado == "Divisas (Físico)" || seleccionado == "Zelle")
                 cmbMonedaDetalle.SelectedIndex = 1; // 1 = "$"
             else
@@ -316,7 +327,7 @@ namespace Sistema_de_Cobros_2._0
 
             if (!decimal.TryParse(txtMontoDetalle.Text.Trim(), NumberStyles.AllowDecimalPoint, formatoEstricto, out decimal monto) || monto <= 0)
             {
-                AlertaWindow.MostrarAdvertencia("Ingrese un monto numérico válido mayor a cero (Ej. 1.250,50).");
+                AlertaWindow.MostrarAdvertencia("Ingrese un monto numérico válido mayor a cero (Ej. 1250,50).");
                 return;
             }
 
@@ -346,9 +357,98 @@ namespace Sistema_de_Cobros_2._0
             }
         }
 
-        // --- REGISTRO PRINCIPAL DEL PAGO (FACTURA) ---
+        // --- REGISTRO PRINCIPAL DEL PAGO (FACTURA) Y AVISO DINÁMICO ---
 
         private void CargarEstudiantes() => cmbEstudiante.ItemsSource = _inscripcionService.ObtenerInscripcionesActivas();
+
+        private async void CmbEstudiante_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            await ActualizarAvisoClasesEstudianteAsync();
+        }
+
+        private async Task ActualizarAvisoClasesEstudianteAsync()
+        {
+            if (bdrAvisoClasesEstudiante == null || cmbEstudiante == null) return;
+
+            if (cmbEstudiante.SelectedItem is not InscripcionInfo est)
+            {
+                bdrAvisoClasesEstudiante.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            int inscripcionIdActual = est.InscripcionId;
+            bdrAvisoClasesEstudiante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#EFF6FF"));
+            bdrAvisoClasesEstudiante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#93C5FD"));
+            txtAvisoClasesTitulo.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E40AF"));
+            txtAvisoClasesDetalle.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3B82F6"));
+            txtAvisoClasesTitulo.Text = $"Consultando clases pagadas de {est.NombreCompleto}...";
+            txtAvisoClasesDetalle.Text = est.CursoHorarioSolo;
+            bdrAvisoClasesEstudiante.Visibility = Visibility.Visible;
+
+            try
+            {
+                var resumen = await Task.Run(() => _morosidadService.ObtenerResumenClasesPagadas(inscripcionIdActual));
+
+                // Evita mostrar datos de otro estudiante si el cajero cambió rápido la selección
+                if (cmbEstudiante.SelectedItem is not InscripcionInfo actual || actual.InscripcionId != inscripcionIdActual)
+                    return;
+
+                if (resumen == null)
+                {
+                    bdrAvisoClasesEstudiante.Visibility = Visibility.Collapsed;
+                    return;
+                }
+
+                string totalTexto = resumen.TotalClasesCurso > 0 ? $" de {resumen.TotalClasesCurso}" : "";
+                string abonoTexto = resumen.AbonoParcialUSD > 0 ? $" (+ {resumen.AbonoParcialUSD:N2} $ abonados)" : "";
+                txtAvisoClasesTitulo.Text = $"📚 {resumen.NombreEstudiante} • Ha pagado {resumen.ClasesPagadas}{totalTexto} clase(s){abonoTexto}";
+
+                string matriculaTxt = resumen.PagoMatricula ? "Matrícula: Pagada" : "Matrícula: Pendiente";
+
+                if (resumen.DeudaUSD > 0)
+                {
+                    string fondo = resumen.ClasesEnDeuda >= 4 ? "#FEF2F2" : "#FEF3C7";
+                    string borde = resumen.ClasesEnDeuda >= 4 ? "#EF4444" : "#F59E0B";
+                    string textoColor = resumen.ClasesEnDeuda >= 4 ? "#B91C1C" : "#92400E";
+
+                    bdrAvisoClasesEstudiante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(fondo));
+                    bdrAvisoClasesEstudiante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(borde));
+                    txtAvisoClasesTitulo.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(textoColor));
+                    txtAvisoClasesDetalle.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(textoColor));
+
+                    string deudaDetalle = resumen.ClasesEnDeuda > 0
+                        ? $"Pendiente: {resumen.ClasesEnDeuda} clase(s) ({resumen.DeudaUSD:N2} $)"
+                        : $"Saldo parcial pendiente: {resumen.DeudaUSD:N2} $";
+
+                    txtAvisoClasesDetalle.Text = $"{resumen.CursoGrupo} • {deudaDetalle} • Vistas: {resumen.ClasesImpartidas} • {matriculaTxt}";
+                }
+                else
+                {
+                    bdrAvisoClasesEstudiante.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8F5E9"));
+                    bdrAvisoClasesEstudiante.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50"));
+                    txtAvisoClasesTitulo.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1B5E20"));
+                    txtAvisoClasesDetalle.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2E7D32"));
+
+                    string estadoAdelanto = resumen.ClasesAdelantadas > 0
+                        ? $"Al día ({resumen.ClasesAdelantadas} adelantada(s))"
+                        : "Al día";
+
+                    txtAvisoClasesDetalle.Text = $"{resumen.CursoGrupo} • {estadoAdelanto} • Total en clases: {resumen.TotalPagadoUSD:N2} $ • {matriculaTxt}";
+                }
+            }
+            catch
+            {
+                bdrAvisoClasesEstudiante.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void RefrescarMorosidadSiEstaAbierta()
+        {
+            if (_morosidadWin != null && _morosidadWin.IsLoaded)
+            {
+                _ = _morosidadWin.RefrescarDatosAsync();
+            }
+        }
 
         private void BtnRegistrar_Click(object sender, RoutedEventArgs e)
         {
@@ -375,11 +475,10 @@ namespace Sistema_de_Cobros_2._0
             int inscripcionId = estudianteSeleccionado.InscripcionId;
             int conceptoId = int.Parse(((ComboBoxItem)cmbConcepto.SelectedItem).Tag.ToString()!);
 
-            // Atrapamos la Nota
             string nota = "";
             if (FindName("txtNotaPago") is TextBox txtNota) nota = txtNota.Text.Trim();
 
-            // INTELIGENCIA DE MONEDA BASE: Si TODO lo que pagó fue en Dólares, el recibo sale en Dólares. Si hay Bolívares mezclados, el recibo base sale en BS.
+            // INTELIGENCIA DE MONEDA BASE: Si TODO lo que pagó fue en Dólares, el recibo sale en Dólares. Si hay Bolívares mezclados, sale en BS.
             string monedaFacturaBD = _listaDetalles.All(d => d.MonedaBD == "BCV") ? "BCV" : "BS";
             string monedaFacturaUI = monedaFacturaBD == "BCV" ? "$" : "BS";
 
@@ -390,18 +489,16 @@ namespace Sistema_de_Cobros_2._0
             if (!string.IsNullOrEmpty(ultimoRecibo))
             {
                 string[] partes = ultimoRecibo.Split('-');
-                // partes[0] = "REC", partes[1] = Fecha, partes[2] = Correlativo (ej. 00003)
                 if (partes.Length >= 3 && int.TryParse(partes[partes.Length - 1], out int ultimoNumero))
                 {
                     secuencial = ultimoNumero + 1;
                 }
             }
 
-            // Genera el nuevo recibo con la fecha de hoy y el correlativo continuo
             string numeroRecibo = $"REC-{fechaHoy}-{secuencial:D5}";
 
             decimal totalFacturaConvertida = 0m;
-            decimal totalFacturaEnUSD = 0m; // CALCULO EXACTO DE MOROSIDAD EN DÓLARES
+            decimal totalFacturaEnUSD = 0m;
 
             var listaBd = new List<PagoDetalle>();
             foreach (var d in _listaDetalles)
@@ -417,22 +514,18 @@ namespace Sistema_de_Cobros_2._0
 
             try
             {
-                // Se envía la nota al repositorio (Asegúrate de que PagoService acepte este parámetro final)
                 _pagoService.RegistrarPago(numeroRecibo, cedula, inscripcionId, conceptoId, totalFacturaConvertida, totalFacturaEnUSD, monedaFacturaBD, DateTime.Now.AddDays(30), listaBd, nota);
 
                 ValidarEstadoCaja();
                 ActualizarHistorial();
+                RefrescarMorosidadSiEstaAbierta();
 
-                // Recuperamos el nombre del método para imprimirlo visualmente
                 foreach (var d in listaBd) d.MetodoNombre = _listaDetalles.First(x => x.MetodoId == d.MetodoPagoId).MetodoNombre;
-
-                // Si la factura salió en BCV, la mandamos como "$" a la impresora
                 foreach (var d in listaBd) if (d.MonedaCodigo == "BCV") d.MonedaCodigo = "$";
 
                 var pagoTemp = new Pago(numeroRecibo, cedula, inscripcionId, conceptoId, totalFacturaConvertida, monedaFacturaUI, SesionService.Instancia.UsuarioActual?.Username ?? "Cajero", DateTime.Now)
                 { FechaPago = DateTime.Now, Observaciones = nota };
 
-                // Pregunta si desea ticket físico
                 bool imprimirFisico = AlertaWindow.SolicitarConfirmacion(
                     "¿Desea imprimir el recibo físico en la impresora térmica POS-80?",
                     "Impresión de Recibo");
@@ -442,6 +535,7 @@ namespace Sistema_de_Cobros_2._0
                 AlertaWindow.MostrarExito("Factura procesada con éxito.");
 
                 cmbEstudiante.SelectedIndex = -1;
+                bdrAvisoClasesEstudiante.Visibility = Visibility.Collapsed;
                 if (FindName("txtNotaPago") is TextBox t) t.Clear();
                 _listaDetalles.Clear();
                 CalcularTotalRecibo();
@@ -465,13 +559,17 @@ namespace Sistema_de_Cobros_2._0
                 return;
             }
             _estudiantesWin = new EstudiantesWindow();
-            _estudiantesWin.Closed += (s, args) => CargarEstudiantes();
-            _estudiantesWin.Show(); // No modal: permite seguir usando el resto del sistema
+            _estudiantesWin.Closed += async (s, args) =>
+            {
+                CargarEstudiantes();
+                RefrescarMorosidadSiEstaAbierta();
+                await ActualizarAvisoClasesEstudianteAsync();
+            };
+            _estudiantesWin.Show();
         }
 
         private void CmbEstudiante_TextChanged(object sender, TextChangedEventArgs e)
         {
-            // Si el usuario acaba de seleccionar un alumno de la lista, no re-filtrar
             if (cmbEstudiante.SelectedItem is InscripcionInfo sel && cmbEstudiante.Text == sel.Display)
                 return;
 
@@ -485,7 +583,6 @@ namespace Sistema_de_Cobros_2._0
             }
             else
             {
-                // Filtra simultáneamente por Cédula, Nombre, Curso o Grupo en tiempo real
                 view.Filter = item =>
                 {
                     if (item is InscripcionInfo info)
@@ -501,14 +598,18 @@ namespace Sistema_de_Cobros_2._0
 
             cmbEstudiante.IsDropDownOpen = true;
         }
+
         // --- ACCIONES EN EL HISTORIAL (DATA GRID) ---
 
-
-        private void BtnDevolver_Click(object sender, RoutedEventArgs e)
+        private async void BtnDevolver_Click(object sender, RoutedEventArgs e)
         {
             if (sender is FrameworkElement element && element.DataContext is Pago pagoSeleccionado)
             {
-                if (pagoSeleccionado.Estado == "Devuelto") { AlertaWindow.MostrarInfo("Este recibo ya ha sido devuelto anteriormente."); return; }
+                if (pagoSeleccionado.Estado == "Devuelto")
+                {
+                    AlertaWindow.MostrarInfo("Este recibo ya ha sido devuelto anteriormente.");
+                    return;
+                }
 
                 var ventanaMotivo = new MotivoDevolucionWindow { Owner = this };
                 ventanaMotivo.ShowDialog();
@@ -521,15 +622,14 @@ namespace Sistema_de_Cobros_2._0
                         AlertaWindow.MostrarExito("Devolución procesada correctamente. La caja ha sido actualizada.");
                         ActualizarHistorial();
                         ValidarEstadoCaja();
+                        RefrescarMorosidadSiEstaAbierta();
+                        await ActualizarAvisoClasesEstudianteAsync();
                     }
                     catch (Exception ex) { AlertaWindow.MostrarError(ex.Message); }
                 }
             }
         }
-       
-        private Pago? _pagoSeleccionadoHistorial;
 
-        // 1. Al cambiar la selección en la tabla, activar los botones de copiado y reimpresión
         private void DgHistorial_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (dgHistorial.SelectedItem is Pago p)
@@ -553,7 +653,8 @@ namespace Sistema_de_Cobros_2._0
                 txtReciboSeleccionadoInfo.Text = "Seleccione un recibo de la tabla.";
             }
         }
-        private void BtnEditarPagoBarra_Click(object sender, RoutedEventArgs e)
+
+        private async void BtnEditarPagoBarra_Click(object sender, RoutedEventArgs e)
         {
             if (!SesionService.Instancia.EsSuperAdmin() || _pagoSeleccionadoHistorial == null) return;
 
@@ -563,9 +664,11 @@ namespace Sistema_de_Cobros_2._0
             {
                 ActualizarHistorial();
                 ValidarEstadoCaja();
+                RefrescarMorosidadSiEstaAbierta();
+                await ActualizarAvisoClasesEstudianteAsync();
             }
         }
-        // 2. Método auxiliar de copiado seguro
+
         private void CopiarAlPortapapeles(string texto, string tipoDato)
         {
             try
@@ -580,7 +683,6 @@ namespace Sistema_de_Cobros_2._0
             }
         }
 
-        // 3. Eventos de los botones de copiado de la barra inferior
         private void BtnCopiarReciboBarra_Click(object sender, RoutedEventArgs e)
         {
             if (_pagoSeleccionadoHistorial != null)
@@ -593,7 +695,6 @@ namespace Sistema_de_Cobros_2._0
                 CopiarAlPortapapeles(_pagoSeleccionadoHistorial.EstudianteCedula, "Cédula");
         }
 
-        // 4. Eventos del Menú de Clic Derecho (Context Menu)
         private void MenuCopiarRecibo_Click(object sender, RoutedEventArgs e)
         {
             if (dgHistorial.SelectedItem is Pago p)
@@ -622,7 +723,6 @@ namespace Sistema_de_Cobros_2._0
             if (dgHistorial.SelectedItem is Pago p) EjecutarReimpresionDigital(p);
         }
 
-        // 3. Reimpresión física
         private void EjecutarReimpresionFisica(Pago pago)
         {
             var detalles = _pagoService.ObtenerDetalles(pago.Id);
@@ -631,19 +731,21 @@ namespace Sistema_de_Cobros_2._0
             AlertaWindow.MostrarExito($"Recibo {pago.NumeroRecibo} enviado a la impresora POS-80.");
         }
 
-        // 4. Regeneración / Apertura digital
         private void EjecutarReimpresionDigital(Pago pago)
         {
             var detalles = _pagoService.ObtenerDetalles(pago.Id);
             string concepto = pago.ConceptoId == 1 ? "Inscripción" : (pago.ConceptoId == 2 ? "Mensualidad" : "Semanal (Clase)");
             ImpresorRecibo.GuardarReciboDigital(pago, pago.NombreEstudiante, concepto, detalles);
 
-            string carpeta = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Recibos Digitales");
-            AlertaWindow.MostrarExito($"Recibo digital listo en el Escritorio:\n{carpeta}");
+            string carpeta = ImpresorRecibo.UltimaCarpetaGuardada;
+            if (ImpresorRecibo.UltimoGuardadoUsoPlanB)
+                AlertaWindow.MostrarAdvertencia($"No hubo acceso a la carpeta en red. Se guardó localmente en:\n{carpeta}");
+            else
+                AlertaWindow.MostrarExito($"Recibo digital listo en:\n{carpeta}");
+
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = carpeta, UseShellExecute = true });
         }
 
-        // Eventos de botones individuales por fila
         private void BtnReimprimirFisico_Click(object sender, RoutedEventArgs e)
         {
             if (sender is FrameworkElement el && el.DataContext is Pago pago) EjecutarReimpresionFisica(pago);
@@ -654,7 +756,6 @@ namespace Sistema_de_Cobros_2._0
             if (sender is FrameworkElement el && el.DataContext is Pago pago) EjecutarReimpresionDigital(pago);
         }
 
-        // Eventos de botones de la barra inferior
         private void BtnReimprimirFisicoBarra_Click(object sender, RoutedEventArgs e)
         {
             if (_pagoSeleccionadoHistorial != null) EjecutarReimpresionFisica(_pagoSeleccionadoHistorial);
@@ -664,6 +765,8 @@ namespace Sistema_de_Cobros_2._0
         {
             if (_pagoSeleccionadoHistorial != null) EjecutarReimpresionDigital(_pagoSeleccionadoHistorial);
         }
+
+        // --- VALIDACIONES DE ENTRADA ---
 
         private static bool EsDecimalSoloComaValido(string texto)
         {
@@ -694,7 +797,7 @@ namespace Sistema_de_Cobros_2._0
             return actual.Insert(tb.SelectionStart, textoNuevo);
         }
 
-        private void ValidarNumeroDecimal_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
+        private void ValidarNumeroDecimal_PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
             var tb = sender as TextBox;
             string textoActual = tb?.Text ?? "";
@@ -705,8 +808,7 @@ namespace Sistema_de_Cobros_2._0
             }
             else
             {
-                // Solo dígitos 0-9 (bloquea punto, letras, espacios y símbolos)
-                e.Handled = !System.Text.RegularExpressions.Regex.IsMatch(e.Text, "^[0-9]+$");
+                e.Handled = !Regex.IsMatch(e.Text, "^[0-9]+$");
             }
         }
 
@@ -726,17 +828,15 @@ namespace Sistema_de_Cobros_2._0
             int selLength = tb?.SelectionLength ?? 0;
             string textoResultante = textoActual.Remove(selStart, selLength).Insert(selStart, textoPegado);
 
-            // Solo dígitos con máximo una coma decimal
-            if (!System.Text.RegularExpressions.Regex.IsMatch(textoResultante, @"^[0-9]*,?[0-9]*$"))
+            if (!Regex.IsMatch(textoResultante, @"^[0-9]*,?[0-9]*$"))
             {
                 e.CancelCommand();
             }
         }
 
-        private void ValidarNumeroDecimal_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        private void ValidarNumeroDecimal_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            // PreviewTextInput no se dispara con la barra espaciadora
-            if (e.Key == System.Windows.Input.Key.Space)
+            if (e.Key == Key.Space)
                 e.Handled = true;
         }
 
@@ -785,11 +885,13 @@ namespace Sistema_de_Cobros_2._0
             {
                 if (_morosidadWin.WindowState == WindowState.Minimized) _morosidadWin.WindowState = WindowState.Normal;
                 _morosidadWin.Activate();
+                _ = _morosidadWin.RefrescarDatosAsync();
                 return;
             }
             _morosidadWin = new MorosidadWindow();
             _morosidadWin.Show();
         }
+
         private void BtnCalendario_Click(object sender, RoutedEventArgs e)
         {
             if (_calendarioWin != null && _calendarioWin.IsLoaded)
@@ -799,6 +901,11 @@ namespace Sistema_de_Cobros_2._0
                 return;
             }
             _calendarioWin = new CalendarioWindow();
+            _calendarioWin.Closed += async (s, args) =>
+            {
+                RefrescarMorosidadSiEstaAbierta();
+                await ActualizarAvisoClasesEstudianteAsync();
+            };
             _calendarioWin.Show();
         }
 
@@ -811,8 +918,14 @@ namespace Sistema_de_Cobros_2._0
                 return;
             }
             _cursosWin = new CursosWindow();
+            _cursosWin.Closed += async (s, args) =>
+            {
+                RefrescarMorosidadSiEstaAbierta();
+                await ActualizarAvisoClasesEstudianteAsync();
+            };
             _cursosWin.Show();
         }
+
         private void BtnGestionUsuarios_Click(object sender, RoutedEventArgs e)
         {
             if (_usuariosWin != null && _usuariosWin.IsLoaded) { _usuariosWin.Activate(); return; }
@@ -833,11 +946,11 @@ namespace Sistema_de_Cobros_2._0
             _mantenimientoWin = new MantenimientoWindow();
             _mantenimientoWin.Show();
         }
+
         private void BtnLicencia_Click(object sender, RoutedEventArgs e) => new LicenciaWindow { Owner = this }.ShowDialog();
 
         private void BtnCerrarSesion_Click(object sender, RoutedEventArgs e)
         {
-            // REGLA: Bloquea si la caja sigue abierta
             var cajaAbierta = _cajaService.ObtenerCajaAbierta();
             if (cajaAbierta != null)
             {
@@ -854,26 +967,18 @@ namespace Sistema_de_Cobros_2._0
                 this.Close();
             }
         }
+
         private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            // Si la caja sigue abierta, bloquea el cierre accidental por la 'X' o Alt+F4
             var cajaAbierta = _cajaService.ObtenerCajaAbierta();
             if (cajaAbierta != null)
             {
-                e.Cancel = true; // Cancela el cierre de la ventana
+                e.Cancel = true;
                 AlertaWindow.MostrarError(
                     "LA APLICACIÓN NO PUEDE CERRARSE CON LA CAJA ABIERTA.\n\n" +
                     "Debe realizar el Arqueo y Cierre Definitivo de Caja antes de salir del sistema.");
                 return;
             }
         }
-        private EstudiantesWindow? _estudiantesWin;
-        private MorosidadWindow? _morosidadWin;
-        private CalendarioWindow? _calendarioWin;
-        private CursosWindow? _cursosWin;
-        private FlujoCajaWindow? _flujoCajaWin;
-        private AuditoriaWindow? _auditoriaWin;
-        private GestionUsuariosWindow? _usuariosWin;
-        private MantenimientoWindow? _mantenimientoWin;
     }
 }

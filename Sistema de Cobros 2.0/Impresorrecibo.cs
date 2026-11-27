@@ -1,11 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Configuration;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using Entidades;
 
@@ -13,12 +15,24 @@ namespace Sistema_de_Cobros_2._0
 {
     public static class ImpresorRecibo
     {
+        public static string UltimaCarpetaGuardada { get; private set; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Recibos Digitales");
+
+        public static bool UltimoGuardadoUsoPlanB { get; private set; } = false;
+
         public static void Imprimir(Pago pago, string nombreEstudiante, string nombreConcepto, List<PagoDetalle> detalles, bool imprimirFisico, string printerName = "POS-80")
         {
             try
             {
-                // 1. Guardar copia digital (PDF e HTML anti-corrupción)
+                // 1. Guardar copia digital en red (o Plan B en Escritorio local si falla la red)
                 GuardarReciboDigital(pago, nombreEstudiante, nombreConcepto, detalles);
+
+                if (UltimoGuardadoUsoPlanB)
+                {
+                    AlertaWindow.MostrarAdvertencia(
+                        $"No se pudo acceder a la carpeta compartida en red.\n" +
+                        $"Plan B activado: el recibo se guardó localmente en:\n{UltimaCarpetaGuardada}");
+                }
 
                 // 2. Si el cajero confirmó imprimir en papel físico, envía a la POS-80
                 if (imprimirFisico)
@@ -29,84 +43,134 @@ namespace Sistema_de_Cobros_2._0
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Aviso de facturación:\n{ex.Message}", "Aviso", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AlertaWindow.MostrarAdvertencia($"Aviso de facturación:\n{ex.Message}");
+            }
+        }
+
+        private static (string CarpetaDestino, bool UsoPlanB) ResolverCarpetaRecibos()
+        {
+            string carpetaLocal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Recibos Digitales");
+            string rutaRed = (ConfigurationManager.AppSettings["RutaRecibosDigitales"] ?? "").Trim();
+
+            if (!string.IsNullOrWhiteSpace(rutaRed))
+            {
+                if (CarpetaRedDisponible(rutaRed))
+                    return (rutaRed, false);
+
+                // Plan B: red caída o sin permisos
+                if (!Directory.Exists(carpetaLocal)) Directory.CreateDirectory(carpetaLocal);
+                return (carpetaLocal, true);
+            }
+
+            if (!Directory.Exists(carpetaLocal)) Directory.CreateDirectory(carpetaLocal);
+            return (carpetaLocal, false);
+        }
+
+        public static bool CarpetaRedDisponible(string ruta)
+        {
+            try
+            {
+                // Timeout de 1.5 segundos para no congelar la app si la otra PC está apagada o sin red
+                var tarea = Task.Run(() =>
+                {
+                    if (!Directory.Exists(ruta))
+                        Directory.CreateDirectory(ruta);
+                    return Directory.Exists(ruta);
+                });
+
+                return tarea.Wait(1500) && tarea.Result;
+            }
+            catch
+            {
+                return false;
             }
         }
 
         public static void GuardarReciboDigital(Pago pago, string nombreEstudiante, string nombreConcepto, List<PagoDetalle> detalles)
         {
-            string escritorio = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            string carpeta = Path.Combine(escritorio, "Recibos Digitales");
-            if (!Directory.Exists(carpeta)) Directory.CreateDirectory(carpeta);
+            var (carpeta, usoPlanB) = ResolverCarpetaRecibos();
 
-            string nombreBase = string.Join("_", pago.NumeroRecibo.Split(Path.GetInvalidFileNameChars()));
-            string rutaPdf = Path.Combine(carpeta, $"{nombreBase}.pdf");
+            string reciboLimpio = string.Join("_", pago.NumeroRecibo.Split(Path.GetInvalidFileNameChars()));
+            string cedulaLimpia = string.Join("_", (pago.EstudianteCedula ?? string.Empty).Trim().Split(Path.GetInvalidFileNameChars()));
+            string nombreBase = string.IsNullOrWhiteSpace(cedulaLimpia)
+                ? reciboLimpio
+                : $"{reciboLimpio}_{cedulaLimpia}";
+
             string rutaHtml = Path.Combine(carpeta, $"{nombreBase}.html");
+            string rutaPdf = Path.Combine(carpeta, $"{nombreBase}.pdf");
 
-            // Respaldo HTML (Formato 100% inmune a bloqueos de Windows y compartible)
-            GenerarReciboHtml(pago, nombreEstudiante, nombreConcepto, detalles, rutaHtml);
+            try
+            {
+                GenerarReciboHtml(pago, nombreEstudiante, nombreConcepto, detalles, rutaHtml);
+                GenerarReciboPdfProtegido(pago, nombreEstudiante, nombreConcepto, detalles, rutaPdf);
 
-            // Generar PDF usando spooler con verificación de cierre
-            GenerarReciboPdfProtegido(pago, nombreEstudiante, nombreConcepto, detalles, rutaPdf);
+                UltimaCarpetaGuardada = carpeta;
+                UltimoGuardadoUsoPlanB = usoPlanB;
+            }
+            catch
+            {
+                // Plan B de emergencia si la red se cayó justo durante la escritura
+                string carpetaLocal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Recibos Digitales");
+                if (!Directory.Exists(carpetaLocal)) Directory.CreateDirectory(carpetaLocal);
+
+                GenerarReciboHtml(pago, nombreEstudiante, nombreConcepto, detalles, Path.Combine(carpetaLocal, $"{nombreBase}.html"));
+                GenerarReciboPdfProtegido(pago, nombreEstudiante, nombreConcepto, detalles, Path.Combine(carpetaLocal, $"{nombreBase}.pdf"));
+
+                UltimaCarpetaGuardada = carpetaLocal;
+                UltimoGuardadoUsoPlanB = true;
+            }
         }
 
         private static void GenerarReciboHtml(Pago pago, string nombreEstudiante, string nombreConcepto, List<PagoDetalle> detalles, string rutaHtml)
         {
-            try
+            var sb = new StringBuilder();
+            sb.AppendLine("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Recibo " + pago.NumeroRecibo + "</title>");
+            sb.AppendLine("<style>");
+            sb.AppendLine("body { font-family: 'Courier New', monospace; width: 300px; margin: auto; padding: 15px; border: 1px dashed #ccc; }");
+            sb.AppendLine(".center { text-align: center; } .bold { font-weight: bold; } .line { border-top: 1px dashed #000; margin: 8px 0; }");
+            sb.AppendLine(".row { display: flex; justify-content: space-between; font-size: 13px; margin: 3px 0; }");
+            sb.AppendLine("</style></head><body>");
+            sb.AppendLine("<div class='center bold' style='font-size:18px;'>CEVENCA</div>");
+            sb.AppendLine("<div class='center' style='font-size:11px;'>Rif: J-507629082<br>0414-4281527 / 0426-2355934<br>Av. Las Ferias, C.C. Isora, Mezz.</div>");
+            sb.AppendLine("<div class='line'></div>");
+            sb.AppendLine("<div class='center bold'>RECIBO DE PAGO</div>");
+            sb.AppendLine("<div class='center bold'>" + pago.NumeroRecibo + "</div>");
+            sb.AppendLine("<div class='row'><span>Fecha:</span><span>" + pago.FechaPago.ToString("dd/MM/yyyy hh:mm tt") + "</span></div>");
+            sb.AppendLine("<div class='row'><span>Cédula:</span><span>" + pago.EstudianteCedula + "</span></div>");
+            sb.AppendLine("<div class='row'><span>Alumno:</span><span class='bold'>" + nombreEstudiante + "</span></div>");
+            sb.AppendLine("<div class='row'><span>Concepto:</span><span>" + nombreConcepto + "</span></div>");
+            if (!string.IsNullOrWhiteSpace(pago.Observaciones))
+                sb.AppendLine("<div class='row'><span>Nota:</span><span>" + pago.Observaciones + "</span></div>");
+            sb.AppendLine("<div class='line'></div>");
+            sb.AppendLine("<div class='bold' style='font-size:12px;'>DETALLE DE ABONOS:</div>");
+            foreach (var d in detalles)
             {
-                var sb = new StringBuilder();
-                sb.AppendLine("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Recibo " + pago.NumeroRecibo + "</title>");
-                sb.AppendLine("<style>");
-                sb.AppendLine("body { font-family: 'Courier New', monospace; width: 300px; margin: auto; padding: 15px; border: 1px dashed #ccc; }");
-                sb.AppendLine(".center { text-align: center; } .bold { font-weight: bold; } .line { border-top: 1px dashed #000; margin: 8px 0; }");
-                sb.AppendLine(".row { display: flex; justify-content: space-between; font-size: 13px; margin: 3px 0; }");
-                sb.AppendLine("</style></head><body>");
-                sb.AppendLine("<div class='center bold' style='font-size:18px;'>CEVENCA</div>");
-                sb.AppendLine("<div class='center' style='font-size:11px;'>Rif: J-507629082<br>0414-4281527 / 0426-2355934<br>Av. Las Ferias, C.C. Isora, Mezz.</div>");
-                sb.AppendLine("<div class='line'></div>");
-                sb.AppendLine("<div class='center bold'>RECIBO DE PAGO</div>");
-                sb.AppendLine("<div class='center bold'>" + pago.NumeroRecibo + "</div>");
-                sb.AppendLine("<div class='row'><span>Fecha:</span><span>" + pago.FechaPago.ToString("dd/MM/yyyy hh:mm tt") + "</span></div>");
-                sb.AppendLine("<div class='row'><span>Cédula:</span><span>" + pago.EstudianteCedula + "</span></div>");
-                sb.AppendLine("<div class='row'><span>Alumno:</span><span class='bold'>" + nombreEstudiante + "</span></div>");
-                sb.AppendLine("<div class='row'><span>Concepto:</span><span>" + nombreConcepto + "</span></div>");
-                if (!string.IsNullOrWhiteSpace(pago.Observaciones))
-                    sb.AppendLine("<div class='row'><span>Nota:</span><span>" + pago.Observaciones + "</span></div>");
-                sb.AppendLine("<div class='line'></div>");
-                sb.AppendLine("<div class='bold' style='font-size:12px;'>DETALLE DE ABONOS:</div>");
-                foreach (var d in detalles)
-                {
-                    string m = string.IsNullOrWhiteSpace(d.MetodoNombre) ? "Pago" : d.MetodoNombre;
-                    string r = !string.IsNullOrWhiteSpace(d.Referencia) ? " (Ref: " + d.Referencia + ")" : "";
-                    sb.AppendLine("<div class='row'><span>• " + m + r + "</span><span>" + d.Monto.ToString("N2") + " " + d.MonedaCodigo + "</span></div>");
-                }
-                sb.AppendLine("<div class='line'></div>");
-                sb.AppendLine("<div class='row bold' style='font-size:16px;'><span>TOTAL:</span><span>" + pago.Total.ToString("N2") + " " + pago.MonedaCodigo + "</span></div>");
-                sb.AppendLine("<div class='line'></div>");
-                sb.AppendLine("<div class='center' style='font-size:11px;'>¡Gracias por su confianza!<br>Comprobante oficial electrónico.</div>");
-                sb.AppendLine("</body></html>");
-
-                File.WriteAllText(rutaHtml, sb.ToString(), Encoding.UTF8);
+                string m = string.IsNullOrWhiteSpace(d.MetodoNombre) ? "Pago" : d.MetodoNombre;
+                string r = !string.IsNullOrWhiteSpace(d.Referencia) ? " (Ref: " + d.Referencia + ")" : "";
+                sb.AppendLine("<div class='row'><span>• " + m + r + "</span><span>" + d.Monto.ToString("N2") + " " + d.MonedaCodigo + "</span></div>");
             }
-            catch { }
+            sb.AppendLine("<div class='line'></div>");
+            sb.AppendLine("<div class='row bold' style='font-size:16px;'><span>TOTAL:</span><span>" + pago.Total.ToString("N2") + " " + pago.MonedaCodigo + "</span></div>");
+            sb.AppendLine("<div class='line'></div>");
+            sb.AppendLine("<div class='center' style='font-size:11px;'>¡Gracias por su confianza!<br>Comprobante oficial electrónico.</div>");
+            sb.AppendLine("</body></html>");
+
+            File.WriteAllText(rutaHtml, sb.ToString(), Encoding.UTF8);
         }
 
-        private static void GenerarReciboPdfProtegido(Pago pago, string nombreEstudiante, string nombreConcepto, List<PagoDetalle> detalles, string rutaPdf)
+        private static void GenerarReciboPdfProtegido(Pago pago, string nombreEstudiante, string nombreConcepto, List<PagoDetalle> detalles, string rutaDestinoPdf)
         {
+            string tempPdf = Path.Combine(Path.GetTempPath(), $"rec_{Guid.NewGuid():N}.pdf");
+
             try
             {
-                if (File.Exists(rutaPdf))
-                {
-                    try { File.Delete(rutaPdf); } catch { }
-                }
-
                 using var printDoc = new PrintDocument();
                 string? pdfPrinter = PrinterSettings.InstalledPrinters.Cast<string>()
                     .FirstOrDefault(p => p.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) >= 0);
 
                 printDoc.PrinterSettings.PrinterName = pdfPrinter ?? "Microsoft Print to PDF";
                 printDoc.PrinterSettings.PrintToFile = true;
-                printDoc.PrinterSettings.PrintFileName = rutaPdf;
+                printDoc.PrinterSettings.PrintFileName = tempPdf;
 
                 printDoc.PrintPage += (sender, e) =>
                 {
@@ -166,24 +230,32 @@ namespace Sistema_de_Cobros_2._0
 
                 printDoc.Print();
 
-                // Espera activa para asegurar que Windows Spooler termine de escribir y libere el archivo
+                // Espera activa para que el Spooler libere el PDF temporal
                 int intentos = 0;
-                while (intentos < 12)
+                while (intentos < 15)
                 {
                     Thread.Sleep(200);
-                    if (File.Exists(rutaPdf) && new FileInfo(rutaPdf).Length > 100)
+                    if (File.Exists(tempPdf) && new FileInfo(tempPdf).Length > 100)
                     {
                         try
                         {
-                            using var fs = File.Open(rutaPdf, FileMode.Open, FileAccess.Read, FileShare.None);
-                            break; // Archivo completamente liberado y no corrupto
+                            using var fs = File.Open(tempPdf, FileMode.Open, FileAccess.Read, FileShare.None);
+                            break;
                         }
                         catch (IOException) { }
                     }
                     intentos++;
                 }
+
+                if (File.Exists(tempPdf))
+                {
+                    File.Copy(tempPdf, rutaDestinoPdf, true);
+                }
             }
-            catch { }
+            finally
+            {
+                try { if (File.Exists(tempPdf)) File.Delete(tempPdf); } catch { }
+            }
         }
 
         private static string ConstruirFacturaTexto(Pago pago, string nombreEstudiante, string nombreConcepto, List<PagoDetalle> detalles)
@@ -191,7 +263,6 @@ namespace Sistema_de_Cobros_2._0
             var sb = new StringBuilder();
             sb.AppendLine("                 CEVENCA");
             sb.AppendLine("           Rif: J-507629082");
-            //sb.AppendLine("       Registro MPPE: 0016-1904");
             sb.AppendLine("       0414-4281527 / 0426-2355934");
             sb.AppendLine("    Av. Las Ferias, C.C. Isora, Mezz.");
             sb.AppendLine("----------------------------------------");

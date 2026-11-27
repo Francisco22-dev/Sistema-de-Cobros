@@ -146,6 +146,7 @@
                                 <ComboBox x:Name="cmbEstudiante" Style="{StaticResource ModernComboBox}" 
           IsEditable="True" IsTextSearchEnabled="False" 
           TextBoxBase.TextChanged="CmbEstudiante_TextChanged"
+                                          SelectionChanged="CmbEstudiante_SelectionChanged"
           DisplayMemberPath="Display"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
@@ -154,7 +155,13 @@
                                         Click="BtnNuevoEstudiante_Click"/>
                             </StackPanel>
                         </Grid>
-
+                        <Border x:Name="bdrAvisoClasesEstudiante" Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1"
+        CornerRadius="6" Padding="10,8" Margin="0,0,0,15" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="txtAvisoClasesTitulo" Text="Clases pagadas: 0" FontSize="12" FontWeight="Bold" Foreground="#1E40AF" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="txtAvisoClasesDetalle" Text="" FontSize="11" Foreground="#3B82F6" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
                         <!-- CONCEPTO DE PAGO -->
                         <Grid Margin="0,0,0,20">
                             <StackPanel>

@@ -51,4 +51,20 @@ namespace Entidades
         // Activación de WhatsApp a partir de la 2da clase
         public bool MostrarWhatsApp => ClasesEnDeuda >= 2;
     }
+
+    public class ResumenClasesEstudiante
+    {
+        public int InscripcionId { get; set; }
+        public string NombreEstudiante { get; set; } = string.Empty;
+        public string CursoGrupo { get; set; } = string.Empty;
+        public int ClasesPagadas { get; set; }
+        public int TotalClasesCurso { get; set; }
+        public int ClasesImpartidas { get; set; }
+        public int ClasesEnDeuda { get; set; }
+        public int ClasesAdelantadas { get; set; }
+        public decimal TotalPagadoUSD { get; set; }
+        public decimal AbonoParcialUSD { get; set; }
+        public decimal DeudaUSD { get; set; }
+        public bool PagoMatricula { get; set; }
+    }
 }

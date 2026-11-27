@@ -1,8 +1,10 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Linq;
-using System.Collections.Generic;
 using CapaNegocio;
 using Entidades;
 
@@ -11,13 +13,64 @@ namespace Sistema_de_Cobros_2._0
     public partial class MorosidadWindow : Window
     {
         private readonly MorosidadService _morosidadService = new MorosidadService();
+        private List<MorosidadInfo> _listaCompleta = new List<MorosidadInfo>();
+        private bool _cargando = false;
 
         public MorosidadWindow()
         {
             InitializeComponent();
-            _listaCompleta = _morosidadService.ObtenerMorosos();
-            dgMorosos.ItemsSource = _listaCompleta;
+            Loaded += async (s, e) => await RefrescarDatosAsync();
         }
+
+        public async Task RefrescarDatosAsync()
+        {
+            if (_cargando) return;
+            _cargando = true;
+            if (btnActualizar != null) btnActualizar.IsEnabled = false;
+
+            try
+            {
+                var datos = await Task.Run(() => _morosidadService.ObtenerMorosos());
+                _listaCompleta = datos;
+                AplicarFiltro();
+            }
+            catch (Exception ex)
+            {
+                AlertaWindow.MostrarError($"Error al actualizar morosidad: {ex.Message}");
+            }
+            finally
+            {
+                _cargando = false;
+                if (btnActualizar != null) btnActualizar.IsEnabled = true;
+            }
+        }
+
+        private async void BtnActualizar_Click(object sender, RoutedEventArgs e)
+        {
+            await RefrescarDatosAsync();
+        }
+
+        private void AplicarFiltro()
+        {
+            if (_listaCompleta == null) return;
+
+            string filtro = txtBuscar?.Text.Trim().ToLower() ?? "";
+            if (string.IsNullOrWhiteSpace(filtro))
+            {
+                dgMorosos.ItemsSource = _listaCompleta;
+                return;
+            }
+
+            dgMorosos.ItemsSource = _listaCompleta.Where(m =>
+                m.NombreCompleto.ToLower().Contains(filtro) ||
+                m.Cedula.ToLower().Contains(filtro) ||
+                m.Curso.ToLower().Contains(filtro) ||
+                m.CursoCodigo.ToLower().Contains(filtro) ||
+                m.GrupoCodigo.ToLower().Contains(filtro)
+            ).ToList();
+        }
+
+        private void TxtBuscar_TextChanged(object sender, TextChangedEventArgs e) => AplicarFiltro();
 
         private string ConstruirMensajeCobro(MorosidadInfo moroso)
         {
@@ -29,13 +82,11 @@ namespace Sistema_de_Cobros_2._0
                        $"Pendiente: {moroso.ClasesEnDeuda} clases ({moroso.DeudaBCV:N2} Bs.)\n" +
                        $"Para reactivar tu ingreso y continuar viendo clases con normalidad, debes ponerte al día con el pago total y enviar el comprobante a pagos@cevenca.com indicando tu nombre completo y cédula.";
             }
-            else
-            {
-                return $"Hola, {moroso.NombreCompleto}. Le saludamos cordialmente de CEVENCA.\n" +
-                       $"Le escribimos para recordarle que, a la fecha, presenta un saldo pendiente de {moroso.DeudaBCV:N2} Bs. correspondiente a {moroso.ClasesEnDeuda} clases del curso de {moroso.Curso}.\n" +
-                       $"Agradecemos ponerse al corriente con la totalidad del pago a la brevedad posible para mantener su solvencia administrativa y garantizar la continuidad de sus actividades.\n" +
-                       $"Una vez realizado, por favor envíe el comprobante al correo pagos@cevenca.com indicando su nombre completo y número de cédula.";
-            }
+
+            return $"Hola, {moroso.NombreCompleto}. Le saludamos cordialmente de CEVENCA.\n" +
+                   $"Le escribimos para recordarle que, a la fecha, presenta un saldo pendiente de {moroso.DeudaBCV:N2} Bs. correspondiente a {moroso.ClasesEnDeuda} clases del curso de {moroso.Curso}.\n" +
+                   $"Agradecemos ponerse al corriente con la totalidad del pago a la brevedad posible para mantener su solvencia administrativa y garantizar la continuidad de sus actividades.\n" +
+                   $"Una vez realizado, por favor envíe el comprobante al correo pagos@cevenca.com indicando su nombre completo y número de cédula.";
         }
 
         private void BtnWhatsApp_Click(object sender, RoutedEventArgs e)
@@ -73,31 +124,6 @@ namespace Sistema_de_Cobros_2._0
 
                 Process.Start(new ProcessStartInfo { FileName = mailto, UseShellExecute = true });
             }
-        }
-        private List<MorosidadInfo> _listaCompleta; // NUEVA VARIABLE GLOBAL
-
-        private void TxtBuscar_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            if (_listaCompleta == null) return;
-
-            string filtro = txtBuscar.Text.Trim().ToLower();
-
-            if (string.IsNullOrWhiteSpace(filtro))
-            {
-                dgMorosos.ItemsSource = _listaCompleta;
-                return;
-            }
-
-            // Busca simultáneamente en Cédula, Nombre, Curso completo, Código de Curso y Código de Grupo
-            var filtrada = _listaCompleta.Where(m =>
-                m.NombreCompleto.ToLower().Contains(filtro) ||
-                m.Cedula.ToLower().Contains(filtro) ||
-                m.Curso.ToLower().Contains(filtro) ||
-                m.CursoCodigo.ToLower().Contains(filtro) ||
-                m.GrupoCodigo.ToLower().Contains(filtro)
-            ).ToList();
-
-            dgMorosos.ItemsSource = filtrada;
         }
     }
 }
