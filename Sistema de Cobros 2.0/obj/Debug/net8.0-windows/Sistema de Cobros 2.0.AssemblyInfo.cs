@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Sistema de Cobros 2.0")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8f94b90bf949e78302ae72513b5f7f3bbd280f13")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+971bd72a9e5d1070cc737594bf2e2165f8bd3bbc")]
 [assembly: System.Reflection.AssemblyProductAttribute("Sistema de Cobros 2.0")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Sistema de Cobros 2.0")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

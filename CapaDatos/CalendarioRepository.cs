@@ -16,23 +16,25 @@ namespace CapaDatos
             using var reader = cmd.ExecuteReader();
 
             int numeroClase = 1;
+            int idxObs = reader.GetOrdinal("Observaciones");
+
             while (reader.Read())
             {
                 string estado = reader.GetString("Estado");
-                string obs;
+                string numTexto;
 
                 if (estado == "Nula")
                 {
-                    obs = "[Suspendida]"; // No consume número de clase
+                    numTexto = "[Suspendida]";
                 }
                 else if (estado == "Festivo")
                 {
-                    obs = "[Feriado]";
+                    numTexto = "[Feriado]";
                 }
                 else
                 {
-                    obs = $"Clase {numeroClase}";
-                    numeroClase++; // Solo incrementa en clases efectivas
+                    numTexto = $"Clase {numeroClase}";
+                    numeroClase++;
                 }
 
                 lista.Add(new ClaseProgramada
@@ -41,7 +43,8 @@ namespace CapaDatos
                     GrupoId = reader.GetInt32("GrupoId"),
                     FechaClase = reader.GetDateTime("FechaClase"),
                     Estado = estado,
-                    Observaciones = obs
+                    NumeroClaseTexto = numTexto,
+                    Observaciones = reader.IsDBNull(idxObs) ? string.Empty : reader.GetString(idxObs)
                 });
             }
             return lista;
@@ -64,7 +67,7 @@ namespace CapaDatos
             cmd.Parameters.AddWithValue("@grupo", clase.GrupoId);
             cmd.Parameters.AddWithValue("@fecha", clase.FechaClase);
             cmd.Parameters.AddWithValue("@estado", clase.Estado);
-            cmd.Parameters.AddWithValue("@obs", clase.Observaciones ?? (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@obs", string.IsNullOrWhiteSpace(clase.Observaciones) ? (object)DBNull.Value : clase.Observaciones.Trim());
             cmd.ExecuteNonQuery();
         }
 
@@ -97,7 +100,7 @@ namespace CapaDatos
             using var conn = DatabaseConnection.AbrirConexionConReintento();
 
             int total = 0;
-            using (var cmd = new MySqlCommand("SELECT COUNT(*) FROM CalendarioClases WHERE GrupoId = @gId", conn))
+            using (var cmd = new MySqlCommand("SELECT COUNT(*) FROM CalendarioClases WHERE GrupoId = @gId AND Estado NOT IN ('Nula', 'Festivo')", conn))
             {
                 cmd.Parameters.AddWithValue("@gId", grupoId);
                 total = Convert.ToInt32(cmd.ExecuteScalar());
@@ -130,7 +133,49 @@ namespace CapaDatos
             return (impartidas, total, nulas, proxima);
         }
 
-        public void AgregarClaseAlFinal(int grupoId, string motivo)
+        public void AnularClaseYReprogramar(int claseId, int grupoId, string? nota)
+        {
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var trans = conn.BeginTransaction();
+
+            try
+            {
+                using (var cmdNula = new MySqlCommand(
+                    "UPDATE CalendarioClases SET Estado = 'Nula', Observaciones = @obs WHERE Id = @claseId", conn, trans))
+                {
+                    cmdNula.Parameters.AddWithValue("@obs", string.IsNullOrWhiteSpace(nota) ? (object)DBNull.Value : nota.Trim());
+                    cmdNula.Parameters.AddWithValue("@claseId", claseId);
+                    cmdNula.ExecuteNonQuery();
+                }
+
+                DateTime ultimaFecha = DateTime.Now.Date;
+                using (var cmdUltima = new MySqlCommand("SELECT MAX(FechaClase) FROM CalendarioClases WHERE GrupoId = @gId", conn, trans))
+                {
+                    cmdUltima.Parameters.AddWithValue("@gId", grupoId);
+                    var obj = cmdUltima.ExecuteScalar();
+                    if (obj != null && obj != DBNull.Value) ultimaFecha = Convert.ToDateTime(obj);
+                }
+
+                DateTime nuevaFecha = ultimaFecha.AddDays(7);
+                using (var cmdAdd = new MySqlCommand(
+                    "INSERT INTO CalendarioClases (GrupoId, FechaClase, Estado, Observaciones) " +
+                    "VALUES (@gId, @fecha, 'Programada', 'Reposición por clase suspendida')", conn, trans))
+                {
+                    cmdAdd.Parameters.AddWithValue("@gId", grupoId);
+                    cmdAdd.Parameters.AddWithValue("@fecha", nuevaFecha);
+                    cmdAdd.ExecuteNonQuery();
+                }
+
+                trans.Commit();
+            }
+            catch
+            {
+                trans.Rollback();
+                throw;
+            }
+        }
+
+        public void AgregarClaseAlFinal(int grupoId, string? motivo)
         {
             using var conn = DatabaseConnection.AbrirConexionConReintento();
 
@@ -149,7 +194,7 @@ namespace CapaDatos
                 "VALUES (@gId, @fecha, 'Programada', @obs)", conn);
             cmd.Parameters.AddWithValue("@gId", grupoId);
             cmd.Parameters.AddWithValue("@fecha", nuevaFecha);
-            cmd.Parameters.AddWithValue("@obs", motivo);
+            cmd.Parameters.AddWithValue("@obs", string.IsNullOrWhiteSpace(motivo) ? (object)DBNull.Value : motivo.Trim());
             cmd.ExecuteNonQuery();
         }
 
@@ -169,20 +214,20 @@ namespace CapaDatos
                 fechaActual = fechaActual.AddDays(7);
             }
         }
-        public void RevertirClaseNula(int claseId, int grupoId)
+
+        public void RevertirClaseNula(int claseId, int grupoId, string? nota = null)
         {
             using var conn = DatabaseConnection.AbrirConexionConReintento();
             using var trans = conn.BeginTransaction();
 
             try
             {
-                // 1. Revertir el estado de la clase a 'Programada'
                 using var cmdRevertir = new MySqlCommand(
-                    "UPDATE CalendarioClases SET Estado = 'Programada' WHERE Id = @claseId", conn, trans);
+                    "UPDATE CalendarioClases SET Estado = 'Programada', Observaciones = @obs WHERE Id = @claseId", conn, trans);
+                cmdRevertir.Parameters.AddWithValue("@obs", string.IsNullOrWhiteSpace(nota) ? (object)DBNull.Value : nota.Trim());
                 cmdRevertir.Parameters.AddWithValue("@claseId", claseId);
                 cmdRevertir.ExecuteNonQuery();
 
-                // 2. Eliminar la última clase programada que se había añadido como reposición al final
                 using var cmdQuitarUltima = new MySqlCommand(
                     "DELETE FROM CalendarioClases WHERE GrupoId = @grupoId AND Estado = 'Programada' ORDER BY FechaClase DESC LIMIT 1", conn, trans);
                 cmdQuitarUltima.Parameters.AddWithValue("@grupoId", grupoId);

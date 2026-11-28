@@ -92,8 +92,19 @@ namespace Sistema_de_Cobros_2._0
 
             // BLOQUEO DE CIERRE ACCIDENTAL DE VENTANA CON CAJA ABIERTA
             Closing += MainWindow_Closing;
+            Closed += MainWindow_Closed;
         }
-
+        private bool _cerrandoSesion = false;
+        private void CerrarVentanasSecundarias()
+        {
+            foreach (Window win in Application.Current.Windows.Cast<Window>().ToList())
+            {
+                if (win != this && win is not LoginWindow)
+                {
+                    try { win.Close(); } catch { }
+                }
+            }
+        }
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             try
@@ -962,12 +973,13 @@ namespace Sistema_de_Cobros_2._0
 
             if (AlertaWindow.SolicitarConfirmacion("¿Está seguro de que desea cerrar la sesión actual?", "Cerrar Sesión"))
             {
+                _cerrandoSesion = true;
+                CerrarVentanasSecundarias();
                 SesionService.Instancia.CerrarSesion();
                 new LoginWindow().Show();
                 this.Close();
             }
         }
-
         private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             var cajaAbierta = _cajaService.ObtenerCajaAbierta();
@@ -979,6 +991,16 @@ namespace Sistema_de_Cobros_2._0
                     "Debe realizar el Arqueo y Cierre Definitivo de Caja antes de salir del sistema.");
                 return;
             }
+
+            CerrarVentanasSecundarias();
         }
+        private void MainWindow_Closed(object? sender, EventArgs e)
+        {
+            if (!_cerrandoSesion)
+            {
+                Application.Current.Shutdown();
+            }
+        }
+        
     }
 }

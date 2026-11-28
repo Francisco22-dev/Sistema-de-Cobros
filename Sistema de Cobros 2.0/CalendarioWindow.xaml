@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Sistema_de_Cobros_2._0.CalendarioWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Control de Calendario" Height="640" Width="800"
+        Title="Control de Calendario" Height="640" Width="900"
         WindowStartupLocation="CenterOwner" Background="#F5F5F5">
 
     <Window.Resources>
@@ -48,7 +48,6 @@
                     <TextBlock Text="Calendario y Avance de Clases" FontSize="20" FontWeight="Bold" Foreground="#333"/>
                     <TextBlock Text="El sistema calcula automáticamente la semana en curso según la fecha actual." Foreground="#666" Margin="0,2,0,12"/>
 
-                    <!-- FILA DE SELECCIÓN -->
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -89,7 +88,7 @@
                                 IsEnabled="False" VerticalAlignment="Bottom" Click="BtnGenerar_Click"/>
                     </Grid>
 
-                    <!-- TARJETA DE PROGRESO AUTOMÁTICO (SOLO PARA VER) -->
+                    <!-- TARJETA DE PROGRESO AUTOMÁTICO -->
                     <Border x:Name="bdrProgreso" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,4,0,0">
                         <StackPanel>
                             <TextBlock x:Name="txtIndicadorSemana" Text="📍 Progreso: Seleccione un horario para ver el avance automático..." 
@@ -105,8 +104,7 @@
                           HeadersVisibility="Column" Background="Transparent" BorderThickness="1" 
                           BorderBrush="#E5E7EB" RowBackground="White" AlternatingRowBackground="#F9FAFB">
                     <DataGrid.Columns>
-                        <!-- NÚMERO DE CLASE -->
-                        <DataGridTextColumn Header="Nº Clase" Binding="{Binding Observaciones}" Width="130">
+                        <DataGridTextColumn Header="Nº Clase" Binding="{Binding NumeroClaseTexto}" Width="115">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="Bold"/>
@@ -117,8 +115,7 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- FECHA -->
-                        <DataGridTextColumn Header="Fecha de Clase" Binding="{Binding FechaClase, StringFormat=dd/MM/yyyy}" Width="130">
+                        <DataGridTextColumn Header="Fecha de Clase" Binding="{Binding FechaClase, StringFormat=dd/MM/yyyy}" Width="110">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -126,8 +123,7 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- ESTADO AUTOMÁTICO CON COLOR -->
-                        <DataGridTextColumn Header="Estado Actual" Binding="{Binding EstadoVisual}" Width="170">
+                        <DataGridTextColumn Header="Estado Actual" Binding="{Binding EstadoVisual}" Width="155">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="Bold"/>
@@ -137,20 +133,28 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
-                        <!-- ACCIÓN DE EXCEPCIÓN: SOLO SI FALTÓ PROFESOR -->
-                        <DataGridTemplateColumn Header="Excepciones" Width="*">
+                        <DataGridTextColumn Header="Nota / Motivo" Binding="{Binding Observaciones}" Width="*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#4B5563"/>
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    <Setter Property="ToolTip" Value="{Binding Observaciones}"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTemplateColumn Header="Excepciones" Width="245">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <!-- Botón para anular -->
+                                    <StackPanel Orientation="Horizontal" Margin="2">
                                         <Button Content="Faltó Profesor (NULA)" Background="#EF4444" Foreground="White" 
-                        Padding="8,4" BorderThickness="0" Margin="0,0,6,0" Cursor="Hand"
-                        Click="BtnNula_Click" ToolTip="Anula esta fecha y agrega una semana de reposición al final"/>
+                                                Padding="8,4" BorderThickness="0" Margin="0,0,6,0" Cursor="Hand"
+                                                Click="BtnNula_Click" ToolTip="Anula esta fecha y agrega una clase de reposición al final"/>
 
-                                        <!-- NUEVO BOTÓN: Para revertir si se equivocó de día -->
                                         <Button Content="Restaurar Clase" Background="#10B981" Foreground="White" 
-                        Padding="8,4" BorderThickness="0" Cursor="Hand"
-                        Click="BtnRestaurarNula_Click" ToolTip="Revierte la anulación y quita la clase extra del final"/>
+                                                Padding="8,4" BorderThickness="0" Cursor="Hand"
+                                                Click="BtnRestaurarNula_Click" ToolTip="Revierte la anulación y quita la clase extra del final"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -159,5 +163,30 @@
                 </DataGrid>
             </Grid>
         </Border>
+
+        <!-- MODAL DE NOTA OPCIONAL AL ANULAR O RESTAURAR CLASE -->
+        <Grid x:Name="modalNotaClase" Visibility="Collapsed" Background="#80000000">
+            <Border Background="White" CornerRadius="10" Padding="22" Width="460" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" Opacity="0.25" ShadowDepth="2"/>
+                </Border.Effect>
+                <StackPanel>
+                    <TextBlock x:Name="txtModalTitulo" Text="Confirmar Acción" FontSize="17" FontWeight="Bold" Foreground="#1F2937" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="txtModalDescripcion" Text="..." FontSize="12" Foreground="#4B5563" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                    <TextBlock Text="Nota para esta fecha (opcional — puede dejarla vacía):" FontSize="11" FontWeight="SemiBold" Foreground="#374151" Margin="0,0,0,4"/>
+                    <TextBox x:Name="txtNotaModal" Height="65" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="250"
+                             Style="{StaticResource ModernTextBox}" Margin="0,0,0,15"/>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancelar" Background="Transparent" Foreground="#666" BorderThickness="0"
+                                Padding="15,8" Cursor="Hand" Click="BtnCancelarModalNota_Click"/>
+                        <Button x:Name="btnConfirmarModalNota" Content="Confirmar" Style="{StaticResource BotonRedondeado}"
+                                Background="#EF4444" Foreground="White" FontWeight="Bold" Padding="16,8"
+                                Margin="10,0,0,0" Click="BtnConfirmarModalNota_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

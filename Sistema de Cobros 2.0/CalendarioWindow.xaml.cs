@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using CapaNegocio;
 using Entidades;
 
@@ -25,6 +26,11 @@ namespace Sistema_de_Cobros_2._0
         private readonly CursoService _cursoService = new CursoService();
 
         private List<HorarioItemUI> _horariosCursoActual = new List<HorarioItemUI>();
+
+        // Estado temporal para el modal de nota opcional
+        private ClaseProgramada? _claseEnAccion;
+        private int _grupoIdEnAccion;
+        private bool _accionEsAnular = true;
 
         public CalendarioWindow()
         {
@@ -82,13 +88,11 @@ namespace Sistema_de_Cobros_2._0
             }
             else
             {
-                var listaFiltrada = _horariosCursoActual.Where(h =>
+                cmbGrupos.ItemsSource = _horariosCursoActual.Where(h =>
                     h.Nombre.ToLower().Contains(filtro) ||
                     h.Codigo.ToLower().Contains(filtro) ||
                     h.Estado.ToLower().Contains(filtro)
                 ).ToList();
-
-                cmbGrupos.ItemsSource = listaFiltrada;
             }
         }
 
@@ -120,9 +124,6 @@ namespace Sistema_de_Cobros_2._0
             }
         }
 
-        // ========================================================
-        // CÁLCULO DE PROGRESO 100% AUTOMÁTICO (SOLO PARA VER)
-        // ========================================================
         private void ActualizarIndicadorProgreso(int grupoId)
         {
             try
@@ -138,13 +139,13 @@ namespace Sistema_de_Cobros_2._0
 
                     string canceladasTexto = nulas > 0 ? $" • {nulas} cancelada(s)" : "";
 
-                    txtIndicadorSemana.Text = $"📍 AVANCE DEL CURSO: Clase {impartidas} de {total}";
-                    txtDetalleProgreso.Text = $"{impartidas} clase(s) impartidas a la fecha • {pendientes} pendiente(s){canceladasTexto} • {proximaTexto}";
+                    txtIndicadorSemana.Text = $"📍 AVANCE DEL CURSO: Clase {impartidas} de {total} (Total del curso: {total} clases)";
+                    txtDetalleProgreso.Text = $"Total del curso: {total} clase(s) • Impartidas: {impartidas} • Pendientes: {pendientes}{canceladasTexto} • {proximaTexto}";
                 }
                 else
                 {
                     txtIndicadorSemana.Text = "📍 Progreso: Sin clases programadas.";
-                    txtDetalleProgreso.Text = "Presione el botón 'Generar Clases' para crear el cronograma oficial de 24 semanas.";
+                    txtDetalleProgreso.Text = "Presione el botón 'Generar Clases' para crear el cronograma oficial.";
                 }
             }
             catch
@@ -160,7 +161,7 @@ namespace Sistema_de_Cobros_2._0
             try
             {
                 _calendarioService.GenerarClasesAutomaticas(grupo.Id);
-                AlertaWindow.MostrarExito("Cronograma de 24 clases generado exitosamente.");
+                AlertaWindow.MostrarExito("Cronograma de clases generado exitosamente.");
                 CargarClases(grupo.Id);
                 ActualizarIndicadorProgreso(grupo.Id);
             }
@@ -170,62 +171,93 @@ namespace Sistema_de_Cobros_2._0
             }
         }
 
-        // ========================================================
-        // EXCEPCIÓN: PROFESOR FALTÓ (NULA + SEMANA EXTRA)
-        // ========================================================
         private void BtnNula_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.DataContext is ClaseProgramada clase && cmbGrupos.SelectedItem is HorarioItemUI grupo)
             {
-                if (AlertaWindow.SolicitarConfirmacion("¿Desea marcar esta fecha como NULA (falta de profesor)?\n\nEl sistema agregará automáticamente una semana recuperativa al final del calendario.", "Confirmar Nula"))
+                if (clase.Estado == "Nula")
                 {
-                    try
-                    {
-                        _calendarioService.AnularYReprogramarClase(clase.Id, grupo.Id, "Falta de profesor / Suspensión");
-                        AlertaWindow.MostrarExito("Clase marcada como Nula y semana de reposición agregada al final del curso.");
-                        CargarClases(grupo.Id);
-                        ActualizarIndicadorProgreso(grupo.Id);
-                    }
-                    catch (Exception ex)
-                    {
-                        AlertaWindow.MostrarError(ex.Message);
-                    }
+                    AlertaWindow.MostrarInfo("Esta fecha ya se encuentra marcada como Nula / Suspendida.");
+                    return;
                 }
+
+                _claseEnAccion = clase;
+                _grupoIdEnAccion = grupo.Id;
+                _accionEsAnular = true;
+
+                txtModalTitulo.Text = $"Suspender Clase ({clase.FechaClase:dd/MM/yyyy})";
+                txtModalTitulo.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC2626"));
+                txtModalDescripcion.Text = "Se marcará esta fecha como NULA (falta de profesor) y se agregará una clase de reposición al final del calendario.";
+                txtNotaModal.Text = clase.Observaciones ?? string.Empty;
+                btnConfirmarModalNota.Content = "Confirmar Nula";
+                btnConfirmarModalNota.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#EF4444"));
+
+                modalNotaClase.Visibility = Visibility.Visible;
+                txtNotaModal.Focus();
             }
         }
 
         private void BtnRestaurarNula_Click(object sender, RoutedEventArgs e)
-{
-    if (sender is Button btn && btn.DataContext is ClaseProgramada clase && cmbGrupos.SelectedItem is HorarioItemUI grupo)
-    {
-        // Validación: Solo se puede restaurar si actualmente está Nula
-        if (clase.Estado != "Nula")
         {
-            AlertaWindow.MostrarInfo("Esta fecha no está marcada como Nula ni Suspendida.");
-            return;
+            if (sender is Button btn && btn.DataContext is ClaseProgramada clase && cmbGrupos.SelectedItem is HorarioItemUI grupo)
+            {
+                if (clase.Estado != "Nula")
+                {
+                    AlertaWindow.MostrarInfo("Esta fecha no está marcada como Nula ni Suspendida.");
+                    return;
+                }
+
+                _claseEnAccion = clase;
+                _grupoIdEnAccion = grupo.Id;
+                _accionEsAnular = false;
+
+                txtModalTitulo.Text = $"Restaurar Clase ({clase.FechaClase:dd/MM/yyyy})";
+                txtModalTitulo.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#059669"));
+                txtModalDescripcion.Text = "La fecha volverá a contar como clase válida y se eliminará la reposición agregada al final del calendario.";
+                txtNotaModal.Text = clase.Observaciones ?? string.Empty;
+                btnConfirmarModalNota.Content = "Confirmar Restauración";
+                btnConfirmarModalNota.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#10B981"));
+
+                modalNotaClase.Visibility = Visibility.Visible;
+                txtNotaModal.Focus();
+            }
         }
 
-        if (AlertaWindow.SolicitarConfirmacion(
-            $"¿Desea restaurar la clase del {clase.FechaClase:dd/MM/yyyy} como VÁLIDA?\n\n" +
-            "• Su estado volverá a contar como clase vista.\n" +
-            "• La clase de reposición que se había agregado al final del calendario será eliminada.", 
-            "Deshacer Clase Nula"))
+        private void BtnCancelarModalNota_Click(object sender, RoutedEventArgs e)
         {
+            modalNotaClase.Visibility = Visibility.Collapsed;
+            _claseEnAccion = null;
+        }
+
+        private void BtnConfirmarModalNota_Click(object sender, RoutedEventArgs e)
+        {
+            if (_claseEnAccion == null) return;
+
+            string? nota = string.IsNullOrWhiteSpace(txtNotaModal.Text) ? null : txtNotaModal.Text.Trim();
+
             try
             {
-                _calendarioService.RevertirClaseNula(clase.Id, grupo.Id);
-                AlertaWindow.MostrarExito("Clase restaurada exitosamente. El calendario volvió a su duración original.");
-                
-                // Recargar grilla e indicador automático
-                CargarClases(grupo.Id);
-                ActualizarIndicadorProgreso(grupo.Id);
+                if (_accionEsAnular)
+                {
+                    _calendarioService.AnularYReprogramarClase(_claseEnAccion.Id, _grupoIdEnAccion, nota);
+                    AlertaWindow.MostrarExito("Clase marcada como Nula y reposición agregada al final del curso.");
+                }
+                else
+                {
+                    _calendarioService.RevertirClaseNula(_claseEnAccion.Id, _grupoIdEnAccion, nota);
+                    AlertaWindow.MostrarExito("Clase restaurada exitosamente. El calendario volvió a su duración original.");
+                }
+
+                modalNotaClase.Visibility = Visibility.Collapsed;
+                _claseEnAccion = null;
+
+                CargarClases(_grupoIdEnAccion);
+                ActualizarIndicadorProgreso(_grupoIdEnAccion);
             }
             catch (Exception ex)
             {
-                AlertaWindow.MostrarError($"Error al restaurar clase: {ex.Message}");
+                AlertaWindow.MostrarError($"Error al actualizar clase: {ex.Message}");
             }
         }
-    }
-}
     }
 }

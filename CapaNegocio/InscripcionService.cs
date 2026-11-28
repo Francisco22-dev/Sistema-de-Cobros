@@ -96,7 +96,6 @@ namespace CapaNegocio
         {
             using var conn = DatabaseConnection.AbrirConexionConReintento();
 
-            // 1. Clases impartidas en el grupo hasta hoy
             int clasesVistas = 0;
             using (var cmdClases = new MySqlCommand(
                 "SELECT COUNT(*) FROM CalendarioClases WHERE GrupoId = @grupoId AND FechaClase <= CURDATE() AND Estado NOT IN ('Nula', 'Festivo')", conn))
@@ -105,7 +104,6 @@ namespace CapaNegocio
                 clasesVistas = Convert.ToInt32(cmdClases.ExecuteScalar());
             }
 
-            // 2. Detectar si el grupo ve 2 clases por semana para no duplicar la deuda
             string grupoNombre = "";
             int duracionSemanas = 0;
             int totalClasesActivas = 0;
@@ -128,17 +126,23 @@ namespace CapaNegocio
                                         CalendarioService.EsHorarioDoble(grupoNombre);
             decimal precioPorSesion = esDosClasesPorSemana ? (precioClase / 2m) : precioClase;
 
-            // 3. Total pagado en clases
             decimal totalPagadoClases = 0;
             using (var cmdPagos = new MySqlCommand(
-                "SELECT COALESCE(SUM(TotalEnVes / COALESCE((SELECT tc.Tasa FROM TasasCambio tc WHERE tc.Fecha = DATE(p.FechaPago) AND tc.MonedaOrigen = 'BCV' LIMIT 1), 1)), 0) " +
-                "FROM Pagos p WHERE p.InscripcionId = @insId AND p.Estado = 'Vigente' AND p.ConceptoId IN (2, 3)", conn))
+                "SELECT COALESCE(SUM(" +
+                "CASE WHEN EXISTS (SELECT 1 FROM PagoDetalles pd0 WHERE pd0.PagoId = p.Id) THEN " +
+                "(SELECT COALESCE(SUM(CASE WHEN pd.MonedaCodigo IN ('BCV', 'USD', '$') THEN pd.Monto " +
+                "ELSE pd.MontoEnVes / COALESCE((SELECT tc.Tasa FROM TasasCambio tc WHERE tc.Fecha = DATE(p.FechaPago) AND tc.MonedaOrigen = 'BCV' AND tc.MonedaDestino = 'BS' LIMIT 1), " +
+                "(SELECT tc2.Tasa FROM TasasCambio tc2 WHERE tc2.MonedaOrigen = 'BCV' AND tc2.MonedaDestino = 'BS' AND tc2.Fecha <= DATE(p.FechaPago) ORDER BY tc2.Fecha DESC, tc2.Id DESC LIMIT 1), 1) END), 0) " +
+                "FROM PagoDetalles pd WHERE pd.PagoId = p.Id) " +
+                "ELSE CASE WHEN p.MonedaCodigo IN ('BCV', 'USD', '$') THEN p.Total " +
+                "ELSE p.TotalEnVes / COALESCE((SELECT tc.Tasa FROM TasasCambio tc WHERE tc.Fecha = DATE(p.FechaPago) AND tc.MonedaOrigen = 'BCV' AND tc.MonedaDestino = 'BS' LIMIT 1), " +
+                "(SELECT tc2.Tasa FROM TasasCambio tc2 WHERE tc2.MonedaOrigen = 'BCV' AND tc2.MonedaDestino = 'BS' AND tc2.Fecha <= DATE(p.FechaPago) ORDER BY tc2.Fecha DESC, tc2.Id DESC LIMIT 1), 1) END END" +
+                "), 0) FROM Pagos p WHERE p.InscripcionId = @insId AND p.Estado = 'Vigente' AND p.ConceptoId IN (2, 3)", conn))
             {
                 cmdPagos.Parameters.AddWithValue("@insId", inscripcionId);
-                totalPagadoClases = Convert.ToDecimal(cmdPagos.ExecuteScalar());
+                totalPagadoClases = Math.Round(Convert.ToDecimal(cmdPagos.ExecuteScalar()), 2);
             }
 
-            // 4. Verificó si pagó matrícula
             bool pagoMatricula = false;
             using (var cmdMat = new MySqlCommand("SELECT COUNT(*) FROM Pagos WHERE InscripcionId = @insId AND Estado = 'Vigente' AND ConceptoId = 1", conn))
             {
@@ -146,9 +150,16 @@ namespace CapaNegocio
                 pagoMatricula = Convert.ToInt32(cmdMat.ExecuteScalar()) > 0;
             }
 
-            decimal costoClasesVistas = Math.Round(clasesVistas * precioPorSesion, 2);
-            decimal deuda = Math.Max(0, Math.Round(costoClasesVistas - totalPagadoClases, 2));
-            decimal saldoAdelantado = Math.Max(0, Math.Round(totalPagadoClases - costoClasesVistas, 2));
+            int clasesPagadas = precioPorSesion > 0 ? (int)Math.Floor((totalPagadoClases + 0.10m) / precioPorSesion) : 0;
+            decimal abonoParcial = precioPorSesion > 0 ? Math.Max(0m, Math.Round(totalPagadoClases - (clasesPagadas * precioPorSesion), 2)) : 0m;
+            int clasesDebe = Math.Max(0, clasesVistas - clasesPagadas);
+
+            decimal deuda = clasesDebe > 0 ? Math.Max(0m, Math.Round((clasesDebe * precioPorSesion) - abonoParcial, 2)) : 0m;
+            if (deuda <= 0.10m) deuda = 0m;
+
+            decimal saldoAdelantado = clasesPagadas > clasesVistas
+                ? Math.Round(((clasesPagadas - clasesVistas) * precioPorSesion) + abonoParcial, 2)
+                : abonoParcial;
 
             return (totalPagadoClases, clasesVistas, deuda, saldoAdelantado, pagoMatricula);
         }

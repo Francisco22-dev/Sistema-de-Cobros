@@ -74,17 +74,19 @@ namespace Sistema_de_Cobros_2._0
 
         private string ConstruirMensajeCobro(MorosidadInfo moroso)
         {
+            string nombreCurso = ObtenerNombreCursoSinCodigo(moroso);
+
             if (moroso.ClasesEnDeuda >= 4)
             {
                 return $"Hola, {moroso.NombreCompleto}. Te saludamos de administración de CEVENCA.\n" +
                        $"Por políticas de la academia, al alcanzar la cuarta clase con saldo pendiente, tus actividades académicas han sido suspendidas temporalmente.\n" +
-                       $"Curso: {moroso.Curso}\n" +
+                       $"Curso: {nombreCurso}\n" +
                        $"Pendiente: {moroso.ClasesEnDeuda} clases ({moroso.DeudaBCV:N2} Bs.)\n" +
                        $"Para reactivar tu ingreso y continuar viendo clases con normalidad, debes ponerte al día con el pago total y enviar el comprobante a pagos@cevenca.com indicando tu nombre completo y cédula.";
             }
 
             return $"Hola, {moroso.NombreCompleto}. Le saludamos cordialmente de CEVENCA.\n" +
-                   $"Le escribimos para recordarle que, a la fecha, presenta un saldo pendiente de {moroso.DeudaBCV:N2} Bs. correspondiente a {moroso.ClasesEnDeuda} clases del curso de {moroso.Curso}.\n" +
+                   $"Le escribimos para recordarle que, a la fecha, presenta un saldo pendiente de {moroso.DeudaBCV:N2} Bs. correspondiente a {moroso.ClasesEnDeuda} clases del curso de {nombreCurso}.\n" +
                    $"Agradecemos ponerse al corriente con la totalidad del pago a la brevedad posible para mantener su solvencia administrativa y garantizar la continuidad de sus actividades.\n" +
                    $"Una vez realizado, por favor envíe el comprobante al correo pagos@cevenca.com indicando su nombre completo y número de cédula.";
         }
@@ -115,15 +117,38 @@ namespace Sistema_de_Cobros_2._0
                     return;
                 }
 
+                string nombreCurso = ObtenerNombreCursoSinCodigo(moroso);
                 string asunto = moroso.ClasesEnDeuda >= 4
-                    ? $"Aviso de Suspensión Temporal por Mora - CEVENCA ({moroso.Curso})"
-                    : $"Recordatorio de Saldo Pendiente - CEVENCA ({moroso.Curso})";
+                    ? $"Aviso de Suspensión Temporal por Mora - CEVENCA ({nombreCurso})"
+                    : $"Recordatorio de Saldo Pendiente - CEVENCA ({nombreCurso})";
 
                 string cuerpo = ConstruirMensajeCobro(moroso);
-                string mailto = $"mailto:{correo}?subject={Uri.EscapeDataString(asunto)}&body={Uri.EscapeDataString(cuerpo)}";
 
-                Process.Start(new ProcessStartInfo { FileName = mailto, UseShellExecute = true });
+                try
+                {
+                    string modoCorreo = (System.Configuration.ConfigurationManager.AppSettings["CorreoModo"] ?? "Gmail").Trim();
+
+                    string destino = modoCorreo.Equals("Outlook", StringComparison.OrdinalIgnoreCase)
+                        ? $"mailto:{correo}?subject={Uri.EscapeDataString(asunto)}&body={Uri.EscapeDataString(cuerpo)}"
+                        : $"https://mail.google.com/mail/?view=cm&fs=1&to={Uri.EscapeDataString(correo)}&su={Uri.EscapeDataString(asunto)}&body={Uri.EscapeDataString(cuerpo)}";
+
+                    Process.Start(new ProcessStartInfo { FileName = destino, UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    AlertaWindow.MostrarError($"No se pudo abrir el correo: {ex.Message}");
+                }
             }
+        }
+        private static string ObtenerNombreCursoSinCodigo(MorosidadInfo moroso)
+        {
+            if (string.IsNullOrWhiteSpace(moroso.GrupoCodigo))
+                return moroso.Curso;
+
+            string sufijo = $" ({moroso.GrupoCodigo})";
+            return moroso.Curso.EndsWith(sufijo, StringComparison.OrdinalIgnoreCase)
+                ? moroso.Curso.Substring(0, moroso.Curso.Length - sufijo.Length).Trim()
+                : moroso.Curso;
         }
     }
 }

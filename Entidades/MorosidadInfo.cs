@@ -12,8 +12,10 @@ namespace Entidades
         public string GrupoCodigo { get; set; } = string.Empty;
         public string Curso { get; set; } = string.Empty;
         public int ClasesImpartidas { get; set; }
+        public int ClasesPagadas { get; set; }
         public int ClasesPorSemana { get; set; } = 1;
         public decimal TotalPagado { get; set; }
+        public decimal AbonoParcialUSD { get; set; }
 
         public decimal DeudaUSD { get; set; }
         public decimal DeudaBCV { get; set; }
@@ -23,33 +25,26 @@ namespace Entidades
         // Precio semanal configurado en el curso o grupo
         public decimal PrecioClase { get; set; }
 
-        // Precio unitario por sesión (si ve 2 clases/semana, cada sesión vale la mitad)
         public decimal PrecioPorSesion => ClasesPorSemana > 1 ? (PrecioClase / ClasesPorSemana) : PrecioClase;
 
-        // Cantidad de clases individuales adeudadas
-        public int ClasesEnDeuda => PrecioPorSesion > 0
-            ? (int)Math.Floor((DeudaUSD + 0.01m) / PrecioPorSesion)
-            : 0;
+        // Clases reales que debe = Impartidas - Pagadas
+        public int ClasesEnDeuda => Math.Max(0, ClasesImpartidas - ClasesPagadas);
 
-        // Visualización de Clases por Pagar
         public string ClasesPorPagarTexto
         {
             get
             {
-                if (DeudaUSD <= 0)
+                if (ClasesEnDeuda <= 0 || DeudaUSD <= 0)
                     return "Al día (0 clases por pagar)";
 
-                if (ClasesEnDeuda <= 0)
-                    return $"Saldo parcial pendiente\n({DeudaUSD:N2} $ / BCV: {DeudaBCV:N2} Bs)";
-
-                return $"{ClasesEnDeuda} clase(s) por pagar\n({DeudaUSD:N2} $ / BCV: {DeudaBCV:N2} Bs)";
+                string abonoTxt = AbonoParcialUSD > 0 ? $" (Abono: {AbonoParcialUSD:N2} $)" : "";
+                return $"{ClasesEnDeuda} clase(s) por pagar\n({DeudaUSD:N2} $ / BCV: {DeudaBCV:N2} Bs){abonoTxt}";
             }
         }
 
-        public string ColorFila => ClasesEnDeuda >= 4 ? "#FFCDD2" : (DeudaUSD > 0 ? "#FFF9C4" : "White");
+        public string ColorFila => ClasesEnDeuda >= 4 ? "#FFCDD2" : (ClasesEnDeuda > 0 && DeudaUSD > 0 ? "#FFF9C4" : "White");
 
-        // Activación de WhatsApp a partir de la 2da clase
-        public bool MostrarWhatsApp => ClasesEnDeuda >= 2;
+        public bool MostrarWhatsApp => ClasesEnDeuda >= 1 && DeudaUSD > 0;
     }
 
     public class ResumenClasesEstudiante

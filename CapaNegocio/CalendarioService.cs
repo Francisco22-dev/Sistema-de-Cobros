@@ -50,7 +50,6 @@ namespace CapaNegocio
 
         public void GenerarClasesAutomaticas(int grupoId)
         {
-            // Regla 10: Solo Administrador o Programador puede generar o regenerar
             if (!SesionService.Instancia.EsAdministrador())
             {
                 throw new InvalidOperationException("Acceso Denegado: Solo los administradores pueden generar o regenerar el cronograma de clases.");
@@ -59,7 +58,6 @@ namespace CapaNegocio
             var (semanas, fechaInicio, nombreHorario) = _repository.ObtenerDatosParaGeneracion(grupoId);
             if (semanas <= 0) throw new InvalidOperationException("La duración en semanas del curso no es válida.");
 
-            // Regla 1: Limpieza previa total de las clases viejas de este grupo específico
             _repository.LimpiarClasesDeGrupo(grupoId);
 
             var diasHorario = ObtenerDiasDeHorario(nombreHorario);
@@ -68,7 +66,6 @@ namespace CapaNegocio
 
             if (esHorarioDoble)
             {
-                // Si la fecha inicial no cae en ninguno de los dos días del horario, avanza al primer día válido
                 int ajusteInicial = 0;
                 while (!diasHorario.Contains(fechaActual.DayOfWeek) && ajusteInicial < 7)
                 {
@@ -76,7 +73,6 @@ namespace CapaNegocio
                     ajusteInicial++;
                 }
 
-                // Genera 2 clases por semana (ej. Martes y Miércoles, Lunes y Miércoles, Martes y Jueves)
                 int totalClases = semanas * 2;
                 int generadas = 0;
 
@@ -90,7 +86,6 @@ namespace CapaNegocio
                     });
                     generadas++;
 
-                    // Avanza al siguiente día que pertenezca al horario (ej. Martes -> Miércoles -> Martes)
                     int guard = 0;
                     do
                     {
@@ -102,7 +97,6 @@ namespace CapaNegocio
             }
             else
             {
-                // Horario regular: 1 clase cada 7 días
                 for (int i = 0; i < semanas; i++)
                 {
                     if (fechaActual.DayOfWeek == DayOfWeek.Sunday)
@@ -127,18 +121,20 @@ namespace CapaNegocio
             return _repository.ObtenerProgresoGrupoAutomatico(grupoId);
         }
 
-        public void AnularYReprogramarClase(int claseId, int grupoId, string motivo)
+        public void AnularYReprogramarClase(int claseId, int grupoId, string? nota = null)
         {
-            _repository.ActualizarEstado(claseId, "Nula");
-            _repository.AgregarClaseAlFinal(grupoId, motivo);
-            _auditoria.Registrar("REPROGRAMAR_CLASE", "CalendarioClases", claseId.ToString(), null, "Clase marcada [Suspendida] y extendida al final del curso", true);
+            _repository.AnularClaseYReprogramar(claseId, grupoId, nota);
+            string detalleNota = string.IsNullOrWhiteSpace(nota) ? "Sin nota" : nota.Trim();
+            _auditoria.Registrar("REPROGRAMAR_CLASE", "CalendarioClases", claseId.ToString(), null,
+                $"Clase marcada [Suspendida] y extendida al final. Nota: {detalleNota}", true);
         }
 
-        public void RevertirClaseNula(int claseId, int grupoId)
+        public void RevertirClaseNula(int claseId, int grupoId, string? nota = null)
         {
-            _repository.RevertirClaseNula(claseId, grupoId);
+            _repository.RevertirClaseNula(claseId, grupoId, nota);
+            string detalleNota = string.IsNullOrWhiteSpace(nota) ? "Sin nota" : nota.Trim();
             _auditoria.Registrar("REVERTIR_CLASE_NULA", "CalendarioClases", claseId.ToString(), null,
-                $"Clase ID {claseId} restaurada a válida y reposición final eliminada en Grupo {grupoId}", true);
+                $"Clase ID {claseId} restaurada a válida y reposición final eliminada en Grupo {grupoId}. Nota: {detalleNota}", true);
         }
     }
 }

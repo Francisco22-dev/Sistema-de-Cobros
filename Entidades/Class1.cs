@@ -8,11 +8,9 @@ namespace Entidades
         public int GrupoId { get; set; }
         public DateTime FechaClase { get; set; }
         public string Estado { get; set; } = "Programada"; // Programada, Realizada, Nula, Festivo
+        public string NumeroClaseTexto { get; set; } = string.Empty;
         public string? Observaciones { get; set; }
 
-        // ========================================================
-        // ESTADOS VISUALES 100% AUTOMÁTICOS SEGÚN LA FECHA DE HOY
-        // ========================================================
         public string EstadoVisual
         {
             get
@@ -29,11 +27,11 @@ namespace Entidades
         {
             get
             {
-                if (Estado == "Nula") return "#D32F2F"; // Rojo
-                if (Estado == "Festivo") return "#757575"; // Gris
-                if (FechaClase.Date < DateTime.Now.Date) return "#2E7D32"; // Verde
-                if (FechaClase.Date == DateTime.Now.Date) return "#1565C0"; // Azul
-                return "#555555"; // Gris oscuro
+                if (Estado == "Nula") return "#D32F2F";
+                if (Estado == "Festivo") return "#757575";
+                if (FechaClase.Date < DateTime.Now.Date) return "#2E7D32";
+                if (FechaClase.Date == DateTime.Now.Date) return "#1565C0";
+                return "#555555";
             }
         }
     }
