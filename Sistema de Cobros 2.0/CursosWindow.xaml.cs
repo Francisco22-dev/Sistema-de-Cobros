@@ -13,6 +13,7 @@ namespace Sistema_de_Cobros_2._0
     {
         private readonly CursoService _cursoService = new CursoService();
         private readonly GrupoService _grupoService = new GrupoService();
+        private readonly MorosidadService _morosidadService = new MorosidadService();
 
         private Curso? _cursoSeleccionado;
         private Grupo? _grupoSeleccionado;
@@ -85,6 +86,7 @@ namespace Sistema_de_Cobros_2._0
                 btnGuardarHorario.Content = "Agregar Horario (Grupo)";
                 btnGuardarHorario.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50"));
                 btnCancelarEdicionHorario.Visibility = Visibility.Collapsed;
+                btnFinalizarGrupo.Visibility = Visibility.Collapsed;
             }
         }
 
@@ -127,6 +129,17 @@ namespace Sistema_de_Cobros_2._0
                 btnGuardarHorario.Content = "Actualizar Horario / Fecha";
                 btnGuardarHorario.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1976D2"));
                 btnCancelarEdicionHorario.Visibility = Visibility.Visible;
+                btnFinalizarGrupo.Visibility = Visibility.Visible;
+                if (grupo.Estado == "Finalizado")
+                {
+                    btnFinalizarGrupo.Content = "Ver Morosos del Grupo";
+                    btnFinalizarGrupo.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#EF4444"));
+                }
+                else
+                {
+                    btnFinalizarGrupo.Content = "Finalizar Grupo y Ver Morosos";
+                    btnFinalizarGrupo.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D97706"));
+                }
             }
         }
 
@@ -245,6 +258,56 @@ namespace Sistema_de_Cobros_2._0
                 _cursoService.CambiarEstadoCurso(_cursoSeleccionado.Codigo, !_cursoSeleccionado.Activo);
                 CargarCursos();
                 BtnLimpiarCurso_Click(null, null);
+            }
+        }
+        private void BtnFinalizarGrupo_Click(object sender, RoutedEventArgs e)
+        {
+            if (_grupoSeleccionado == null) return;
+
+            string codigoGrupo = _grupoSeleccionado.Codigo;
+
+            // Si ya estaba finalizado, muestra directamente sus morosos
+            if (_grupoSeleccionado.Estado == "Finalizado")
+            {
+                var morososExistentes = _morosidadService.ObtenerMorososPorGrupo(codigoGrupo);
+                if (morososExistentes.Count == 0)
+                {
+                    AlertaWindow.MostrarInfo($"El grupo '{codigoGrupo}' ya está finalizado y todos sus estudiantes están al día (0 en mora).");
+                    return;
+                }
+
+                new MorosidadWindow(codigoGrupo) { Owner = this }.Show();
+                return;
+            }
+
+            bool confirmar = AlertaWindow.SolicitarConfirmacion(
+                $"¿Desea marcar el grupo '{codigoGrupo}' ({_grupoSeleccionado.Nombre}) como FINALIZADO?\n\n" +
+                "• Ya no aparecerá disponible para nuevas inscripciones.\n" +
+                "• Se mostrará de inmediato la lista de estudiantes que quedaron en mora.",
+                "Finalizar Grupo");
+
+            if (!confirmar) return;
+
+            try
+            {
+                _grupoService.FinalizarGrupo(_grupoSeleccionado.Id, codigoGrupo);
+                CargarHorariosDelCurso();
+                ResetearFormularioHorario();
+
+                var morosos = _morosidadService.ObtenerMorososPorGrupo(codigoGrupo);
+                if (morosos.Count == 0)
+                {
+                    AlertaWindow.MostrarExito($"Grupo '{codigoGrupo}' marcado como Finalizado.\n¡Todos los estudiantes están al día (0 en mora)!");
+                }
+                else
+                {
+                    AlertaWindow.MostrarAdvertencia($"Grupo '{codigoGrupo}' marcado como Finalizado.\nSe encontraron {morosos.Count} estudiante(s) con deuda pendiente.");
+                    new MorosidadWindow(codigoGrupo) { Owner = this }.Show();
+                }
+            }
+            catch (Exception ex)
+            {
+                AlertaWindow.MostrarError($"Error al finalizar grupo: {ex.Message}");
             }
         }
     }

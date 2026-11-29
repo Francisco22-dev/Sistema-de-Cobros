@@ -16,9 +16,13 @@ namespace Sistema_de_Cobros_2._0
         private List<MorosidadInfo> _listaCompleta = new List<MorosidadInfo>();
         private bool _cargando = false;
 
-        public MorosidadWindow()
+        public MorosidadWindow(string filtroInicial = "")
         {
             InitializeComponent();
+            if (!string.IsNullOrWhiteSpace(filtroInicial))
+            {
+                txtBuscar.Text = filtroInicial;
+            }
             Loaded += async (s, e) => await RefrescarDatosAsync();
         }
 

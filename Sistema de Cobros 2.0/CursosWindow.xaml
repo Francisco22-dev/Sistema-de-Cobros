@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Sistema_de_Cobros_2._0.CursosWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Gestión de Cursos y Horarios" Height="650" Width="900"
+        Title="Gestión de Cursos y Horarios" Height="680" Width="900"
         WindowStartupLocation="CenterOwner" Background="#F5F5F5">
 
     <Grid Margin="15">
@@ -107,6 +107,7 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Horario Asignado" Binding="{Binding Nombre}" Width="*"/>
+                        <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="80"/>
                         <DataGridTextColumn Header="Inicia" Binding="{Binding FechaInicio, StringFormat=dd/MM/yyyy}" Width="90"/>
                     </DataGrid.Columns>
                 </DataGrid>
@@ -159,6 +160,7 @@
                     </StackPanel>
 
                     <Button x:Name="btnGuardarHorario" Content="Agregar Horario (Grupo)" Background="#4CAF50" Foreground="White" FontWeight="Bold" Padding="10,8" BorderThickness="0" Cursor="Hand" Click="BtnGuardarHorario_Click"/>
+                    <Button x:Name="btnFinalizarGrupo" Content="Finalizar Grupo y Ver Morosos" Background="#D97706" Foreground="White" FontWeight="Bold" Padding="10,8" BorderThickness="0" Cursor="Hand" Margin="0,8,0,0" Visibility="Collapsed" Click="BtnFinalizarGrupo_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

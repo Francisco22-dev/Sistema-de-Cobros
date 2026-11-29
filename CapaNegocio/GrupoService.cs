@@ -69,5 +69,11 @@ namespace CapaNegocio
             _auditoria.Registrar("UPDATE", "Grupos", grupo.Codigo, null,
                 $"Horario: {grupo.Nombre}, Fecha Inicio: {grupo.FechaInicio:d} (Calendario reajustado: {(cambioFechaInicio ? "SÍ" : "NO")})", true);
         }
+        public void FinalizarGrupo(int grupoId, string codigoGrupo)
+        {
+            _repository.FinalizarGrupo(grupoId, DateTime.Now.Date);
+            _auditoria.Registrar("FINALIZAR_GRUPO", "Grupos", codigoGrupo,
+                null, $"Grupo {codigoGrupo} marcado como Finalizado el {DateTime.Now:dd/MM/yyyy}", true);
+        }
     }
 }

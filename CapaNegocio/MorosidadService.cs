@@ -27,5 +27,11 @@ namespace CapaNegocio
                 num = "58" + num.Substring(1);
             return num;
         }
+        public List<MorosidadInfo> ObtenerMorososPorGrupo(string grupoCodigo)
+        {
+            return ObtenerMorosos()
+                .Where(m => m.GrupoCodigo.Equals(grupoCodigo, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
     }
 }

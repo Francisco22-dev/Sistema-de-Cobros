@@ -93,5 +93,14 @@ namespace CapaDatos
             cmd.Parameters.AddWithValue("@id", grupo.Id);
             cmd.ExecuteNonQuery();
         }
+        public void FinalizarGrupo(int grupoId, DateTime fechaFin)
+        {
+            using var conn = DatabaseConnection.AbrirConexionConReintento();
+            using var cmd = new MySqlCommand(
+                "UPDATE Grupos SET Estado = 'Finalizado', FechaFin = @fechaFin, Activo = FALSE WHERE Id = @id", conn);
+            cmd.Parameters.AddWithValue("@fechaFin", fechaFin.Date);
+            cmd.Parameters.AddWithValue("@id", grupoId);
+            cmd.ExecuteNonQuery();
+        }
     }
 }
